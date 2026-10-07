@@ -24,7 +24,7 @@ python src/model/demo_fake_data.py
 
 ## ⚠️ Data rule
 PPMI data must never be committed, pushed, or uploaded anywhere (PPMI Data Use Agreement).
-Keep it in `data/` on your own machine. Run `git status` before every commit.
+So the data is kept in  it in `data/` on our device and  `git status` is run before every commit.
 
 ## Team
 | Member | Role |
