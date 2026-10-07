@@ -1,2 +1,34 @@
-# Pd-Vader-Subtypes
-Sex-aware deep generative subtyping of Parkinson's progression (PPMI)
+# PD VaDER Subtypes
+
+Sex-aware deep generative subtyping of Parkinson's disease progression using PPMI.
+CMU Generative AI for Biomedicine, Fall 2026.
+
+## Question
+Are VaDER progression subtypes of Parkinson's disease equally reliable for men and women, does a sex-conditioned VaDER help, and do subtypes differ in molecular biomarkers?
+
+## Repository layout
+```
+src/data/    Data lead: loading and merging PPMI tables
+src/model/   Modeling lead: VaDER (vader.py)
+src/eval/    Evaluation lead: metrics, baselines, plots
+notebooks/   experiments
+figures/     plots for reports
+data/        PPMI files, LOCAL ONLY (blocked by .gitignore)
+```
+
+## Setup
+```bash
+pip install -r requirements.txt
+python src/model/demo_fake_data.py
+```
+
+## ⚠️ Data rule
+PPMI data must never be committed, pushed, or uploaded anywhere (PPMI Data Use Agreement).
+Keep it in `data/` on your own machine. Run `git status` before every commit.
+
+## Team
+| Member | Role |
+|---|---|
+| [Member 1] | Data lead |
+| [Member 2] | Modeling lead |
+| [Member 3] | Evaluation lead |
