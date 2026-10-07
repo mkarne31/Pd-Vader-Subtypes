@@ -29,6 +29,6 @@ So the data is kept in  it in `data/` on our device and  `git status` is run bef
 ## Team
 | Member | Role |
 |---|---|
-| [Member 1] | Data lead |
-| [Member 2] | Modeling lead |
-| [Member 3] | Evaluation lead |
+| Vikram Mani | Data lead |
+| Meilin Scott| Modeling lead |
+| Maitreyee Karne | Evaluation lead |
