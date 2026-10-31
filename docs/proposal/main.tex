@@ -1,0 +1,82 @@
+\documentclass[11pt, logo, nonumbering]{preprint}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{graphicx}
+%\usepackage{times}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\definecolor{mydarkblue}{rgb}{0,0.08,0.45}
+\usepackage[colorlinks=true,linkcolor=mydarkblue,citecolor=mydarkblue,filecolor=mydarkblue,urlcolor=mydarkblue]{hyperref}
+\usepackage{xspace}
+\usepackage{cleveref}
+1
+\usepackage[style=numeric-comp,maxbibnames=3,minnames=1,backend=bibtex, doi=false,eprint=false,url=false]{biblatex}
+% \setlength{\bibsep}{0pt}
+
+\addbibresource{ref.bib}
+
+\input{pre}
+
+
+
+
+% for tableofcontent
+% \usepackage{tocloft}
+% \renewcommand{\contentsname}{\hfill\bfseries\Large Contents\hfill}   
+% \renewcommand{\cftaftertoctitle}{\hfill}
+% \renewcommand{\listtablename}{\hfill\bfseries\Large List of Tables} % no \hfill after "List of Tables"...
+%%% using the command "\renewcommand{\cftlottitlefont}{\hfill\bfseries\Large}" works too...
+% \renewcommand{\cftafterlottitle}{\hfill}
+
+
+% Custom styling (add your own as needed)
+
+
+\newcommand{\method}{SexVaDER\xspace}
+
+
+\begin{document}
+
+\title{Are Deep Generative Parkinson's Subtypes Equally Reliable for Men and Women?\\[2pt]
+\large Project Proposal, Generative AI for Biomedicine (Fall 2026)}
+
+
+\author{
+\textbf{[Vikram Mani]}$^{1}$ \quad
+\textbf{[Meilin Scott]}$^{1}$ \quad
+\textbf{[Maitreyee Karne]}$^{1}$ \\
+\textsuperscript{1}Carnegie Mellon University\\
+\texttt{\{vmani, mescott, mkarne\}@andrew.cmu.edu}
+}
+
+\maketitle
+
+
+\begin{abstract}
+\input{sec/000abstract}
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+\input{sec/010intro}
+
+\section{Related Work}
+\label{sec:related}
+\input{sec/020related}
+
+\section{Proposed Method}
+\label{sec:method}
+\input{sec/030method}
+
+\section{Evaluation Plan}
+\label{sec:evaluation}
+\input{sec/040evaluation}
+
+\section{Team, Timeline, and Resources}
+\label{sec:plan}
+\input{sec/050plan}
+
+\printbibliography
+
+\end{document}

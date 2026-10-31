@@ -1,0 +1,53 @@
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[
+  node distance=6mm and 7mm,
+  box/.style={draw, rounded corners=3pt, align=center, font=\small, minimum height=10mm, text width=26mm},
+  main/.style={box, fill=coolblue1, draw=mydarkblue, thick},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}
+]
+\node[box] (data) {PPMI clinical\\trajectories\\(5 annual visits)};
+\node[main, right=of data] (vader) {VaDER /\\\method};
+\node[box, right=of vader] (sub) {Progression\\subtypes +\\synthetic patients};
+\node[box, above right=1mm and 7mm of sub] (eval) {Stability and\\prediction,\\by sex};
+\node[box, below right=1mm and 7mm of sub] (bio) {Biomarker\\differences,\\by sex};
+\draw[arr] (data) -- (vader);
+\draw[arr] (vader) -- (sub);
+\draw[arr] (sub.east) -- (eval.west);
+\draw[arr] (sub.east) -- (bio.west);
+\end{tikzpicture}
+\caption{Overview of the proposed pipeline.}
+\label{fig:overview}
+\end{figure}
+
+\Cref{fig:overview} shows the overall pipeline.
+
+\subsection{Data}
+We will use the legacy PPMI de novo PD cohort (standard clinical data download)):
+\begin{itemize}
+  \item \textbf{Model inputs:} MDS-UPDRS Parts I--III, MoCA, SCOPA-AUT, RBD questionnaire, Epworth Sleepiness Scale, and a DaTscan striatal binding summary.
+  \item \textbf{Covariates:} age, sex, education, disease duration, levodopa-equivalent daily dose.
+  \item \textbf{Biomarkers for validation (not model inputs in the main analysis):} CSF $\alpha$-synuclein seed amplification assay (SAA) status~\cite{siderowf2023}, CSF A$\beta_{42}$, total tau, phosphorylated tau, and CSF/serum neurofilament light (NfL), as available in the standard release.
+\end{itemize}
+We will first produce a cohort audit table: counts, missingness, and attrition by sex and visit.
+
+\subsection{Models}
+\noindent\textbf{Plain VaDER (reproduction).} An LSTM encoder maps each patient's trajectory $\mathbf{x}$ to a latent vector $\mathbf{z}$, and an LSTM decoder reconstructs the trajectory. The prior on $\mathbf{z}$ is a mixture of $K$ Gaussians, each corresponding to a subtype:
+\begin{equation}
+p(\mathbf{z}) = \sum_{k=1}^{K} \pi_k \, \mathcal{N}(\mathbf{z};\, \boldsymbol{\mu}_k, \boldsymbol{\sigma}_k^2).
+\end{equation}
+Missing entries are filled with learned imputation values and excluded from the reconstruction loss by a mask~\cite{dejong2019}. We will re-implement VaDER in PyTorch, using the original code as reference.
+
+\noindent\textbf{\method (our modification).} Sex $s$ is supplied as an additional input to the encoder and decoder, $q(\mathbf{z}\mid\mathbf{x}, s)$ and $p(\mathbf{x}\mid\mathbf{z}, s)$, following the conditional VAE~\cite{sohn2015}. The latent space then does not have to encode sex-related variation and can focus on progression patterns. We will compare it with plain VaDER, with and without sex-balanced sampling during training.
+
+\noindent\textbf{Baselines.} (a) A Gaussian mixture model on baseline-visit features (no deep model); (b) rule-based clinical subtypes~\cite{fereshtehnejad2017}, which need no training and allow a direct test of the conflicting sex findings in~\cite{hahnel2024} and~\cite{aan2024}.
+
+\subsection{Research Questions}
+\begin{enumerate}[label=\textbf{RQ\arabic*.}, leftmargin=*]
+  \item Can we reproduce the fast and slow progression subtypes of~\cite{hahnel2024} on PPMI?
+  \item Are VaDER subtypes equally stable and equally predictive of future decline in men and women?
+  \item Do subtypes differ in molecular biomarkers (SAA, CSF A$\beta$/tau, NfL), and do these associations differ by sex?
+\end{enumerate}
+
+\subsection{Possible Directions}
+Beyond the core plan, possible extensions are: adding biomarkers as model inputs (multimodal VaDER); including newer PPMI participants to enlarge the female subgroup (which has significantly less participants); and replacing the LSTM encoder with a Transformer encoder.

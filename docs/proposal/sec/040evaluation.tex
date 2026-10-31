@@ -1,0 +1,21 @@
+All metrics are reported for the full cohort and separately for men and women, with 95\% bootstrap confidence intervals (\Cref{tab:eval}).
+
+\begin{table}[htb]
+\centering
+\small
+\caption{Evaluation plan.}
+\label{tab:eval}
+\begin{tabularx}{\linewidth}{@{}p{2.6cm} Y p{1.6cm}@{}}
+\toprule
+\textbf{Criterion} & \textbf{Metric} & \textbf{Answers} \\
+\midrule
+Reproduction & Subtype proportions and baseline-only AUC compared with~\cite{hahnel2024} (about 0.68) & RQ1 \\
+Stability & Adjusted Rand index across bootstrap resamples and random seeds; prediction strength for choosing $K$ & RQ2, RQ3 \\
+Predictive validity & AUC and calibration for predicting rapid progression (top-quartile change in MDS-UPDRS II+III at 24--48 months) from baseline subtype; MAE of predicted 48-month scores & RQ2, RQ3 \\
+Biological validity & Differences in SAA positivity, A$\beta_{42}$, tau, NfL across subtypes (regression adjusted for age, sex, disease duration; FDR correction) & RQ4 \\
+Method dependence & Sex distribution per subtype under VaDER vs.\ the rule-based scheme & RQ5 \\
+Generative quality & Real vs.\ synthetic trajectories per subtype and sex: per-visit distributions, correlation structure, real-vs-synthetic classifier AUC & Generative component \\
+\bottomrule
+\end{tabularx}
+\end{table}
+

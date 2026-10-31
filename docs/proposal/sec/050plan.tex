@@ -1,0 +1,51 @@
+\subsection{Team and Workload}
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}p{2.2cm} p{2.4cm} Y@{}}
+\toprule
+\textbf{Member} & \textbf{Role} & \textbf{Responsibilities} \\
+\midrule
+{Vikram} & Data lead & PPMI access and download; merging clinical and biomarker tables; cohort audit; biomarker association analysis \\
+{Meilin} & Modeling lead & PyTorch VaDER; \method; training and tuning; ablations \\
+{Maitreyee} & Evaluation lead & Metrics and bootstrap framework; GMM and rule-based baselines; by-sex analysis; synthetic-trajectory evaluation; figures \\
+All & & Literature review; midterm and final reports \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Timeline}
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}p{1.2cm} Y@{}}
+\toprule
+\textbf{Week} & \textbf{Milestone} \\
+\midrule
+1 & All members obtain PPMI access; VaDER implementation tested on simulated data; evaluation metrics defined \\
+2 & Clinical tables merged into a patient $\times$ visit $\times$ feature array; cohort audit table \\
+3 & Plain VaDER trained on PPMI ($K = 2$--$4$); GMM baseline; biomarker tables extracted \\
+4 & Reproduction of~\cite{hahnel2024}; stability and prediction pipeline running \\
+5 & \textbf{Midterm report} (preliminary results: reproduction, cohort audit, baselines) \\
+6 & \method; by-sex stability and prediction \\
+7 & Biomarker analysis; rule-based comparison; ablations; synthetic trajectories \\
+8 & \textbf{Final report} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{Minimum deliverable:} reproduced subtypes, by-sex evaluation, and biomarker comparison. \textbf{Stretch goals:} \method, full ablation set, multimodal VaDER.
+
+\subsection{Compute and Storage}
+\begin{itemize}
+  \item \textbf{Data size:} about 420 patients $\times$ 5--6 visits $\times$ 10--15 features. Raw PPMI tables are under 1\,GB; total storage including checkpoints and results is under 5\,GB.
+  \item \textbf{GPU:} one modest GPU (Google Colab or a CMU/PSC allocation). A single VaDER run takes minutes. We estimate about 300 training runs in total (bootstrap resamples $\times$ values of $K$ $\times$ model variants $\times$ ablations), or roughly 10--20 GPU-hours.
+  \item \textbf{CPU:} standard laptops for data processing, baselines, and statistical tests (a few CPU-hours).
+\end{itemize}
+
+\subsection{Risks and Mitigations}
+\begin{itemize}
+  \item \textbf{Data access delays.} All members apply in week 1; code is developed on simulated data with the same format while access is pending.
+  \item \textbf{Small female subgroup.} Models are trained on the full cohort and evaluated by sex rather than trained separately; all by-sex results carry bootstrap confidence intervals.
+  \item \textbf{Legacy VaDER code.} We re-implement in PyTorch rather than depend on outdated TensorFlow versions.
+  \item \textbf{Biomarker coverage.} If some biomarkers are sparse, we restrict the analysis to those with adequate coverage and report missingness.
+  \item \textbf{Data use.} PPMI data stays on approved members' machines and is not shared beyond the named investigators or uploaded to third-party services, per the PPMI Data Use Agreement.
+\end{itemize}
