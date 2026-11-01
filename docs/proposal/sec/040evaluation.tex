@@ -1,4 +1,15 @@
-All metrics are reported for the full cohort and separately for men and women, with 95\% bootstrap confidence intervals (\Cref{tab:eval}).
+All metrics are reported for the full cohort and separately for men and women (\Cref{tab:eval}). Differences between the sexes are always reported as women minus men.
+
+\paragraph{One pipeline, used two ways.}
+\textbf{(1) Full-cohort fit,} exactly as in~\cite{hahnel2024}: used for the reproduction, the biomarker analysis, and the by-sex description of subtypes.
+\textbf{(2) Cross-fitted prognosis test.} Patients are split into five folds, stratified by sex. In each round, LTJMM, VaDER, and a baseline-only classifier (penalized logistic regression on MDS-UPDRS I--III, PIGD, MoCA, and SCOPA-AUT, as in~\cite{hahnel2024}) are fit on the four training folds only. Held-out patients do not pass through LTJMM or VaDER. The classifier assigns them a subtype probability from visits before a fixed cutoff (baseline only, and baseline plus year~1), and that prediction is scored against their later raw outcomes. Input visits always end before the outcome window, and held-out patients' later visits are used only for scoring.
+
+\paragraph{Reliability.}
+\textbf{Stability} is how often a patient lands in the same subtype: for each patient, the share of reruns (VaDER random seeds and patient bootstrap resamples on the LTJMM-aligned data) in which they receive the same subtype as in the reference fit. Cluster labels are matched across runs before counting, with ``fast'' always the cluster with the faster mean decline.
+\textbf{Prediction} is how well a prediction from early visits recovers a patient's subtype and their later decline, measured by AUC.
+
+\paragraph{Equal reliability.}
+For each metric we compute the women-minus-men gap and its 95\% interval from 2{,}000 patient bootstrap resamples, stratified by sex. With a pre-set margin of $\pm 0.10$, we call the sexes \emph{equally reliable} if the whole interval lies inside the margin, \emph{different} if it lies entirely outside, and \emph{inconclusive} otherwise. With roughly 25 fast-progressing women, a rough calculation gives an interval of about $\pm 0.15$ for the AUC gap, so for prediction we can rule out only large gaps; we report the gap and its interval either way. Before using real data, a simulation on synthetic data with PPMI-sized groups will check which gaps are detectable.
 
 \begin{table}[htb]
 \centering
@@ -9,12 +20,12 @@ All metrics are reported for the full cohort and separately for men and women, w
 \toprule
 \textbf{Criterion} & \textbf{Metric} & \textbf{Answers} \\
 \midrule
-Reproduction & Subtype proportions and baseline-only AUC compared with~\cite{hahnel2024} (about 0.68) & RQ1 \\
-Stability & Adjusted Rand index across bootstrap resamples and random seeds; prediction strength for choosing $K$ & RQ2, RQ3 \\
-Predictive validity & AUC and calibration for predicting rapid progression (top-quartile change in MDS-UPDRS II+III at 24--48 months) from baseline subtype; MAE of predicted 48-month scores & RQ2, RQ3 \\
-Biological validity & Differences in SAA positivity, A$\beta_{42}$, tau, NfL across subtypes (regression adjusted for age, sex, disease duration; FDR correction) & RQ4 \\
-Method dependence & Sex distribution per subtype under VaDER vs.\ the rule-based scheme & RQ5 \\
-Generative quality & Real vs.\ synthetic trajectories per subtype and sex: per-visit distributions, correlation structure, real-vs-synthetic classifier AUC & Generative component \\
+Reproduction & Subtype proportions (about 18\% fast-progressing in PPMI) and baseline-only AUC for predicting the full-cohort subtype, compared with~\cite{hahnel2024} (about 0.68) & RQ1 \\
+Stability & Per-patient stability by sex; adjusted Rand index across reruns; prediction strength for choosing $K$ & RQ2 \\
+Prediction & From early visits only: AUC for recovering the subtype, and cross-fitted AUC and calibration for predicting rapid progression (top-quartile change in MDS-UPDRS II+III at 24--48 months), compared with the direct baseline model & RQ2 \\
+Biological validity & SAA positivity and NfL (new), and A$\beta_{42}$ and p-tau (examined in~\cite{hahnel2024}), by subtype with a subtype $\times$ sex interaction, adjusted for age and disease duration; FDR correction & RQ3 \\
+Method dependence & Sex distribution per subtype under VaDER vs.\ the rule-based scheme & RQ4 \\
+Generative quality & Real vs.\ synthetic trajectories per subtype and sex (synthetic trajectories include observation noise and missing visits): per-visit distributions, correlation structure, real-vs-synthetic classifier AUC & Generative component \\
 \bottomrule
 \end{tabularx}
 \end{table}
