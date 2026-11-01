@@ -45,8 +45,9 @@ python -m pytest                   # all tests should pass (the LTJMM fit test r
 4. Read `results/rq1/summary.json` (counts and metrics only) and compare with Hahnel et al.: K = 2, 18% fast-progressing,
    baseline AUC about 0.68. `subtypes.csv` is patient level: never commit or share it.
 
-Choices the paper leaves open are made explicit in the code (search for "our choice"), e.g. how "t = 0" is defined for
-progression scores (`--reference diagnosis|baseline`) and how hyperparameters are scored.
+Choices the paper leaves open (e.g. how "t = 0" is defined for progression scores, `--reference diagnosis|baseline`,
+and how hyperparameters are scored) are listed in [`docs/progress_report.md`](docs/progress_report.md), section 5,
+together with the known open issues.
 
 ## ⚠️ Data rule
 PPMI data must never be committed, pushed, or uploaded anywhere (PPMI Data Use Agreement).
