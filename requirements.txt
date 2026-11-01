@@ -2,4 +2,7 @@ torch
 scikit-learn
 pandas
 numpy
+scipy
 matplotlib
+cmdstanpy   # LTJMM; also run scripts/setup_cmdstan.sh once
+pytest
