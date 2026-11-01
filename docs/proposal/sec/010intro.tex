@@ -1,0 +1,18 @@
+\paragraph{Biomedical problem.}
+PD is clinically heterogeneous: patients differ in how fast they decline and in which motor and non-motor symptoms dominate. Identifying progression subtypes early would help with prognosis and enrich clinical trials for patients who are likely to progress quickly. Men develop PD more often than women, and previous PPMI analyses report sex differences in some, but not all, progression outcomes~\cite{picillo2022}. Some studies have shown that estrogen can have a protective effect on dopaminergic neurons, but future research must be carried out on the biological basis of sex differences in PD \cite{russillo2022}. Whether the subtypes generated from these data-driven models capture these differences in progression between sexes, and whether they work equally well for both sexes, is not known. 
+
+\paragraph{Technical challenges.}
+\begin{itemize}
+  \item \textbf{Irregular, incomplete longitudinal data.} Patients miss visits and assessments, so models must handle missing values natively rather than discarding patients.
+  \item \textbf{Small, imbalanced cohort.} The legacy PPMI de novo PD cohort has about 423 patients, roughly 65\% male~\cite{marek2018}, and 409 remain after the inclusion criteria of~\cite{hahnel2024}. A fast-progressing subtype in women may contain only a few dozen patients, which limits statistical power.
+  \item \textbf{No ground truth.} There are no true subtype labels for the model to check its predictions. Validity has to be judged based off of comparing biomarkers of what is predicted to be a subtype versus what literature shows what biomarkers are generally in that subtype. 
+
+\end{itemize}
+
+\paragraph{Expected contributions.}
+\begin{enumerate}
+  \item Independent reproduction of PPMI VaDER subtypes
+  \item The first evaluation, to our knowledge, of whether these subtypes are equally reliable (stable, and predictable from early visits) for men and women.
+  \item \method, a sex-conditioned variant of VaDER (stretch goal)
+  \item A test of whether subtypes differ in molecular biomarkers for previously untested ones in the PPMI dataset (SAA kinetics, NfL)
+\end{enumerate}

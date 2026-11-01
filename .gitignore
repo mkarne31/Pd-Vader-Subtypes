@@ -220,7 +220,7 @@ __marimo__/
 .streamlit/secrets.toml
 
 # PPMI data: never commit (data use agreement)
-data/
+/data/
 *.csv
 *.xlsx
 *.xls
@@ -233,4 +233,4 @@ data/
 checkpoints/
 *.pt
 *.pth
-results/raw/
+results/

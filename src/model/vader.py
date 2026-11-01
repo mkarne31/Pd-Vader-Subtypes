@@ -1,17 +1,34 @@
 """
-Minimal VaDER (Variational Deep Embedding with Recurrence) in PyTorch.
+VaDER (Variational Deep Embedding with Recurrence) in PyTorch.
 Based on de Jong et al. 2019 (GigaScience) and VaDE (Jiang et al. 2017).
+Reference implementation: https://github.com/johanndejong/VaDER (TensorFlow).
 
 Data format
-  X    : float array (N patients, T visits, D features), missing entries can be anything (e.g. 0)
+  X    : float array (N patients, T visits, D features); missing entries can be anything (NaN is fine)
   M    : 0/1 mask, same shape as X (1 = observed)
-  sex  : optional (N,) array of 0/1, used only when cond=True (sex-conditioned VaDER)
+  sex  : optional (N,) array of 0/1, used only when cond=True (SexVaDER, a stretch goal)
 
-Training happens in two phases:
+Training happens in two phases, as in the original:
   1) pretrain as a plain autoencoder (reconstruction loss only)
-  2) fit a Gaussian mixture on the latent means to initialise the prior, then train the full VaDER loss
+  2) fit a diagonal Gaussian mixture on the latent means to initialise the prior, then train the full loss
+
+Matched to the original code:
+  - learned imputation values per (visit, feature), initialised at the observed means of the training data
+  - Adam with gradient-norm clipping at 5.0
+  - mixture-prior initialisation with GaussianMixture(reg_covar=1e-4)
+Intentional differences (listed in the proposal):
+  - the latent code is fed to the decoder LSTM at every time step (original: as the LSTM initial state)
+  - standard LSTM cells (original: peephole LSTM)
+  - optional KL warm-up (original: none); set warmup=0 to switch it off
+  - missing-data re-weighting of the reconstruction loss is per patient (original: per batch)
+
+PROGNOSIS WARNING: predict() reads the whole trajectory. Never use it to "predict" the future of a
+patient whose later visits are inside X. Use a baseline-only classifier instead
+(src/eval/baseline_prediction.py and src/eval/crossfit.py).
 """
 import math
+import warnings
+
 import numpy as np
 import torch
 import torch.nn as nn
@@ -19,13 +36,29 @@ import torch.nn.functional as F
 from sklearn.mixture import GaussianMixture
 
 
+def initial_imputation(X, M):
+    """Observed mean per (visit, feature); falls back to the feature mean, then the overall mean."""
+    X = np.asarray(X, dtype=float)
+    Xo = np.where(np.asarray(M) > 0, np.nan_to_num(X), np.nan)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        per_td = np.nanmean(Xo, axis=0)          # (T, D)
+        per_d = np.nanmean(Xo, axis=(0, 1))      # (D,)
+        overall = np.nanmean(Xo)
+    overall = 0.0 if np.isnan(overall) else overall
+    per_d = np.where(np.isnan(per_d), overall, per_d)
+    return np.where(np.isnan(per_td), per_d[None, :], per_td).astype(np.float32)
+
+
 class VaDER(nn.Module):
-    def __init__(self, n_features, n_clusters=2, latent_dim=2, hidden=32, cond=False):
+    def __init__(self, n_features, n_steps, n_clusters=2, latent_dim=2, hidden=32, cond=False,
+                 impute_init=None):
         super().__init__()
-        self.K, self.L, self.cond = n_clusters, latent_dim, cond
+        self.K, self.L, self.T, self.cond = n_clusters, latent_dim, n_steps, cond
         c = 1 if cond else 0
-        # learned values used in place of missing entries ("implicit imputation")
-        self.impute = nn.Parameter(torch.zeros(n_features))
+        init = torch.zeros(n_steps, n_features) if impute_init is None else torch.as_tensor(impute_init)
+        # learned values used in place of missing entries ("implicit imputation"), one per (visit, feature)
+        self.impute = nn.Parameter(init.clone().float())
         self.enc = nn.LSTM(n_features + c, hidden, batch_first=True)
         self.to_mu = nn.Linear(hidden, latent_dim)
         self.to_logvar = nn.Linear(hidden, latent_dim)
@@ -35,6 +68,8 @@ class VaDER(nn.Module):
         self.pi_logits = nn.Parameter(torch.zeros(n_clusters))
         self.mu_c = nn.Parameter(torch.randn(n_clusters, latent_dim))
         self.logvar_c = nn.Parameter(torch.zeros(n_clusters, latent_dim))
+        # residual SD per feature, set after training; used to add noise to synthetic patients
+        self.register_buffer("resid_std", torch.ones(n_features))
 
     def _add_cond(self, seq, sex):
         if not self.cond:
@@ -43,7 +78,7 @@ class VaDER(nn.Module):
         return torch.cat([seq, s], dim=-1)
 
     def encode(self, x, m, sex=None):
-        x = m * x + (1 - m) * self.impute          # fill missing with learned values
+        x = m * x + (1 - m) * self.impute          # fill missing entries with learned values
         _, (h, _) = self.enc(self._add_cond(x, sex))
         h = h[-1]
         return self.to_mu(h), self.to_logvar(h)
@@ -61,10 +96,9 @@ class VaDER(nn.Module):
     # ---- losses -------------------------------------------------------
     @staticmethod
     def recon_loss(xhat, x, m):
-        # squared error summed over OBSERVED entries only, re-weighted so patients with
-        # many missing values are not under-counted. Summing (not averaging) keeps the
-        # reconstruction term on the same scale as the KL term; averaging makes the KL
-        # dominate and all patients collapse into one cluster.
+        # squared error summed over OBSERVED entries only, re-weighted so patients with many
+        # missing values are not under-counted. Summing (not averaging) keeps the reconstruction
+        # term on the same scale as the KL term, as in the original.
         se = ((xhat - x) ** 2) * m
         n_entries = x.size(1) * x.size(2)
         return (se.sum(dim=(1, 2)) * n_entries / m.sum(dim=(1, 2)).clamp(min=1)).mean()
@@ -93,33 +127,60 @@ class VaDER(nn.Module):
         return (t1 + t2 + t3).mean()
 
 
+def _tensors(X, M, sex):
+    X = torch.tensor(np.nan_to_num(np.asarray(X, dtype=float)), dtype=torch.float32)
+    M = torch.tensor(np.asarray(M, dtype=float), dtype=torch.float32)
+    S = torch.tensor(np.zeros(len(X)) if sex is None else np.asarray(sex, dtype=float), dtype=torch.float32)
+    return X, M, S
+
+
 def fit(X, M, sex=None, n_clusters=2, latent_dim=2, hidden=32, cond=False,
-        pretrain_epochs=50, epochs=100, lr=1e-3, batch=64, seed=0, warmup=30, verbose=False):
-    torch.manual_seed(seed); np.random.seed(seed)
-    X = torch.tensor(np.nan_to_num(X), dtype=torch.float32)
-    M = torch.tensor(M, dtype=torch.float32)
-    S = torch.tensor(sex if sex is not None else np.zeros(len(X)), dtype=torch.float32)
-    model = VaDER(X.shape[2], n_clusters, latent_dim, hidden, cond)
+        pretrain_epochs=50, epochs=100, lr=1e-3, batch=64, seed=0, warmup=30,
+        clip_norm=5.0, verbose=False):
+    """Train VaDER on (X, M). All preprocessing must already be fit on these patients only."""
+    torch.manual_seed(seed)
+    np.random.seed(seed)
+    model = VaDER(X.shape[2], X.shape[1], n_clusters, latent_dim, hidden, cond,
+                  impute_init=initial_imputation(X, M))
+    X, M, S = _tensors(X, M, sex)
     n = len(X)
+    gen = torch.Generator().manual_seed(seed)
 
     def batches():
-        idx = torch.randperm(n)
+        idx = torch.randperm(n, generator=gen)
         for i in range(0, n, batch):
             j = idx[i:i + batch]
             yield X[j], M[j], S[j]
 
+    def step(opt, loss):
+        opt.zero_grad()
+        loss.backward()
+        if clip_norm:
+            torch.nn.utils.clip_grad_norm_(model.parameters(), clip_norm)
+        opt.step()
+
     # Phase 1: plain autoencoder (warm start)
     opt = torch.optim.Adam(model.parameters(), lr=lr)
-    for ep in range(pretrain_epochs):
+    for _ in range(pretrain_epochs):
         for x, m, s in batches():
             mu, _ = model.encode(x, m, s)
-            loss = model.recon_loss(model.decode(mu, x.size(1), s), x, m)
-            opt.zero_grad(); loss.backward(); opt.step()
+            step(opt, model.recon_loss(model.decode(mu, x.size(1), s), x, m))
 
     # Initialise the mixture prior from a GMM fitted on the latent means
     with torch.no_grad():
         mu, _ = model.encode(X, M, S)
-    gmm = GaussianMixture(n_clusters, covariance_type='diag', random_state=seed).fit(mu.numpy())
+    if not torch.isfinite(mu).all():
+        raise FloatingPointError("VaDER pretraining diverged (non-finite latent means); try a smaller lr")
+    gmm = None
+    for reg in (1e-4, 1e-3, 1e-2, 1e-1):          # 1e-4 as in the original; larger only if it fails
+        try:
+            gmm = GaussianMixture(n_clusters, covariance_type="diag", reg_covar=reg,
+                                  random_state=seed).fit(mu.numpy().astype(np.float64))
+            break
+        except ValueError:
+            continue
+    if gmm is None:
+        raise FloatingPointError("could not initialise the mixture prior (latent space collapsed)")
     with torch.no_grad():
         model.mu_c.copy_(torch.tensor(gmm.means_, dtype=torch.float32))
         model.logvar_c.copy_(torch.log(torch.tensor(gmm.covariances_, dtype=torch.float32)))
@@ -128,35 +189,66 @@ def fit(X, M, sex=None, n_clusters=2, latent_dim=2, hidden=32, cond=False,
     # Phase 2: full VaDER loss
     opt = torch.optim.Adam(model.parameters(), lr=lr)
     for ep in range(epochs):
-        # KL warm-up: weight rises from 0 to 1 over the first `warmup` epochs,
-        # which stops the mixture prior from collapsing all patients into one cluster
+        # KL warm-up: weight rises from 0 to 1 over the first `warmup` epochs
         beta = min(1.0, (ep + 1) / warmup) if warmup else 1.0
         total = 0.0
         for x, m, s in batches():
             xhat, mu, logvar, z = model(x, m, s)
             loss = model.recon_loss(xhat, x, m) + beta * model.kl_loss(mu, logvar, z)
-            opt.zero_grad(); loss.backward(); opt.step()
+            step(opt, loss)
             total += loss.item() * len(x)
         if verbose and ep % 20 == 0:
             print(f"epoch {ep:3d}  loss {total / n:.3f}")
+
+    # residual SD per feature on observed entries (for noisy synthetic samples)
+    with torch.no_grad():
+        mu, _ = model.encode(X, M, S)
+        resid = (model.decode(mu, X.size(1), S) - X) * M
+        var = (resid ** 2).sum(dim=(0, 1)) / M.sum(dim=(0, 1)).clamp(min=1)
+        model.resid_std.copy_(var.sqrt())
     return model
 
 
 @torch.no_grad()
+def loss(model, X, M, sex=None):
+    """Mean loss on (X, M) using the posterior means (deterministic). Used for hyperparameter search."""
+    X, M, S = _tensors(X, M, sex)
+    mu, logvar = model.encode(X, M, S)
+    rec = model.recon_loss(model.decode(mu, X.size(1), S), X, M).item()
+    kl = model.kl_loss(mu, logvar, mu).item()
+    return {"recon": rec, "kl": kl, "total": rec + kl}
+
+
+@torch.no_grad()
+def latent(model, X, M, sex=None):
+    """Posterior means of z for each patient."""
+    X, M, S = _tensors(X, M, sex)
+    return model.encode(X, M, S)[0].numpy()
+
+
+@torch.no_grad()
 def predict(model, X, M, sex=None):
-    """Return the subtype label and the cluster probabilities for each patient."""
-    X = torch.tensor(np.nan_to_num(X), dtype=torch.float32)
-    M = torch.tensor(M, dtype=torch.float32)
-    S = torch.tensor(sex if sex is not None else np.zeros(len(X)), dtype=torch.float32)
+    """Subtype label and cluster probabilities for each patient (reads the WHOLE trajectory)."""
+    X, M, S = _tensors(X, M, sex)
     mu, _ = model.encode(X, M, S)
     probs = model.responsibilities(mu).numpy()
     return probs.argmax(1), probs
 
 
 @torch.no_grad()
-def sample(model, cluster, n, T, sex_value=0.0):
-    """Generate n synthetic trajectories from one subtype (the generative part)."""
+def sample(model, cluster, n, T=None, sex_value=0.0, noise=True, seed=None):
+    """Generate n synthetic trajectories from one subtype (the generative part).
+
+    With noise=True, Gaussian observation noise with the per-feature residual SD is added, so
+    synthetic patients are not unrealistically smooth. Mask out visits yourself if you want to
+    mimic the missing-visit pattern of real patients.
+    """
+    g = torch.Generator().manual_seed(seed) if seed is not None else None
+    T = T or model.T
     std = torch.exp(0.5 * model.logvar_c[cluster])
-    z = model.mu_c[cluster] + torch.randn(n, model.L) * std
+    z = model.mu_c[cluster] + torch.randn(n, model.L, generator=g) * std
     s = torch.full((n,), float(sex_value))
-    return model.decode(z, T, s).numpy()
+    x = model.decode(z, T, s)
+    if noise:
+        x = x + torch.randn(x.shape, generator=g) * model.resid_std
+    return x.numpy()

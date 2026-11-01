@@ -1,0 +1,65 @@
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[
+  node distance=6mm and 7mm,
+  box/.style={draw, rounded corners=3pt, align=center, font=\small, minimum height=10mm, text width=26mm},
+  main/.style={box, fill=coolblue1, draw=mydarkblue, thick},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}
+]
+\node[box] (data) {PPMI clinical\\trajectories\\(5 annual visits)};
+\node[main, right=of data] (vader) {LTJMM +\\VaDER};
+\node[box, right=of vader] (sub) {Progression\\subtypes +\\synthetic patients};
+\node[box, above right=1mm and 7mm of sub] (eval) {Stability and\\prediction,\\by sex};
+\node[box, below right=1mm and 7mm of sub] (bio) {Biomarker\\differences,\\by sex};
+\draw[arr] (data) -- (vader);
+\draw[arr] (vader) -- (sub);
+\draw[arr] (sub.east) -- (eval.west);
+\draw[arr] (sub.east) -- (bio.west);
+\end{tikzpicture}
+\caption{Overview of the proposed pipeline.}
+\label{fig:overview}
+\end{figure}
+
+\Cref{fig:overview} shows the overall pipeline.
+
+\subsection{Data}
+We will use the legacy PPMI de novo PD cohort (standard clinical data download) and apply the inclusion criteria of~\cite{hahnel2024}: clinical PD diagnosis at most two years before baseline, Hoehn \& Yahr stage 0--2, no dopaminergic treatment at baseline, age above 30, and at least one follow-up visit (409 patients in~\cite{hahnel2024}).
+\begin{itemize}
+  \item \textbf{Model inputs (as in~\cite{hahnel2024}):} MDS-UPDRS Parts I--IV, the postural instability and gait difficulty (PIGD) score, MoCA, and SCOPA-AUT.
+  \item \textbf{Covariates:} age at diagnosis and sex (inside LTJMM, as in~\cite{hahnel2024}), disease duration, education, and levodopa-equivalent daily dose (LEDD).
+  \item \textbf{Medication handling:} patients are untreated at baseline. At follow-up visits we use the OFF-medication MDS-UPDRS Part III where it is recorded, and we report LEDD per subtype and sex.
+  \item \textbf{Validation only (never model inputs):} DaTscan striatal binding ratio and asymmetry, RBD questionnaire, Epworth Sleepiness Scale, and the biofluid biomarkers: CSF $\alpha$-synuclein seed amplification assay (SAA) status~\cite{siderowf2023}, CSF A$\beta_{42}$, total tau, phosphorylated tau, and CSF/serum neurofilament light (NfL), as available in the standard release.
+\end{itemize}
+We will first produce a cohort audit table: counts, missingness, and attrition by sex and visit.
+
+\subsection{Models}
+\noindent\textbf{Reproduction pipeline.} We follow~\cite{hahnel2024}. A latent time joint mixed-effects model (LTJMM, fit in R/Stan) first places every patient on a common disease timescale, using the model inputs as outcomes and age at diagnosis and sex as covariates. The LTJMM-predicted outcomes, expressed as change from time zero divided by the standard deviation at time zero, are the VaDER inputs. The number of subtypes $K \in \{2,\dots,5\}$ is chosen by prediction strength, and the final model is trained 20 times and combined by consensus clustering. Because LTJMM adjusts for sex, it may absorb part of any sex difference before VaDER sees the data; we report this as a limitation.
+
+\noindent\textbf{VaDER.} An LSTM encoder maps each patient's trajectory $\mathbf{x}$ to a latent vector $\mathbf{z}$, and an LSTM decoder reconstructs the trajectory. The prior on $\mathbf{z}$ is a mixture of $K$ Gaussians, each corresponding to a subtype:
+\begin{equation}
+p(\mathbf{z}) = \sum_{k=1}^{K} \pi_k \, \mathcal{N}(\mathbf{z};\, \boldsymbol{\mu}_k, \boldsymbol{\sigma}_k^2).
+\end{equation}
+Missing entries are filled with learned imputation values and excluded from the reconstruction loss by a mask~\cite{dejong2019}. We will re-implement VaDER in PyTorch, using the original code as reference.
+
+\noindent\textbf{What we reproduce and what we simplify.}
+\begin{itemize}
+  \item \textbf{Same as~\cite{hahnel2024}:} cohort criteria, model inputs, LTJMM alignment, VaDER with $K$ chosen by prediction strength, 20 runs with consensus clustering, and penalized logistic regression to predict subtypes from baseline.
+  \item \textbf{Intentional simplifications:} our PyTorch VaDER differs from the original TensorFlow code in minor details (initial imputation values, how $\mathbf{z}$ enters the decoder, a KL warm-up); a smaller random hyperparameter search over the same grid; PPMI only, so no cross-cohort validation on ICEBERG or LuxPARK.
+  \item \textbf{Not reproduced:} mortality and digital gait analyses (LuxPARK only) and the clinical-trial sample-size simulation.
+  \item \textbf{Added by us:} by-sex reliability with a pre-set margin, and a cross-fitted prognosis test that never uses held-out patients' later visits (\Cref{sec:evaluation}).
+\end{itemize}
+
+\noindent\textbf{\method (stretch goal).} Sex $s$ is supplied as an additional input to the encoder and decoder, $q(\mathbf{z}\mid\mathbf{x}, s)$ and $p(\mathbf{x}\mid\mathbf{z}, s)$, following the conditional VAE~\cite{sohn2015}. We do not assume that conditioning removes sex information from the latent space. We only ask whether it makes subtypes more reliable for men and women, by comparing it with plain VaDER on the same patients and folds with the same metrics, with and without sex-balanced sampling during training.
+
+\noindent\textbf{Baselines.} (a) A Gaussian mixture model on baseline-visit features (no deep model); (b) rule-based clinical subtypes~\cite{fereshtehnejad2017}, which need no training and allow a direct test of the conflicting sex findings in~\cite{hahnel2024} and~\cite{aan2024}; (c) a model that predicts decline directly from baseline features with no subtype step, to test whether subtypes add prognostic value.
+
+\subsection{Research Questions}
+\begin{enumerate}[label=\textbf{RQ\arabic*.}, leftmargin=*]
+  \item Can we reproduce the fast and slow progression subtypes of~\cite{hahnel2024} on PPMI?
+  \item Are VaDER subtypes equally reliable for men and women, both in stability and in prediction from early visits, within a pre-set margin?
+  \item Do subtypes differ in molecular biomarkers (SAA, CSF A$\beta$/tau, NfL), and do these associations differ by sex?
+  \item Do VaDER subtypes and rule-based subtypes~\cite{fereshtehnejad2017} distribute men and women differently across subtypes?
+\end{enumerate}
+
+\subsection{Possible Directions}
+Beyond the core plan, possible extensions are: adding biomarkers as model inputs (multimodal VaDER); including newer PPMI participants to enlarge the female subgroup (which has far fewer participants); and replacing the LSTM encoder with a Transformer encoder.
