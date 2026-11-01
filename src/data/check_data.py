@@ -1,0 +1,57 @@
+"""Check a PPMI download against ppmi_config.py before running anything.
+
+    python -m src.data.check_data --data-dir data
+
+Prints which files were found, which configured columns are missing, and (if everything needed is
+there) how many patients survive each inclusion rule. Prints counts only, never patient rows.
+"""
+import argparse
+
+from . import ppmi
+from . import ppmi_config as C
+
+
+def configured_columns():
+    cols = {"status": {C.ID, C.COHORT_COL}, "demographics": {C.ID, C.SEX_COL, C.BIRTH_COL},
+            "diagnosis": {C.ID, C.DX_DATE_COL}}
+    for spec in C.OUTCOMES.values():
+        for table, col in spec["items"]:
+            cols.setdefault(table, {C.ID, C.EVENT, C.DATE}).add(col)
+    cols["updrs3"] |= {C.HY_COL, C.PD_STATE_COL, C.PD_TREATMENT_COL}
+    return cols
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--data-dir", default="data")
+    args = ap.parse_args()
+
+    found = ppmi.find_tables(args.data_dir)
+    ok = True
+    print(f"Files under {args.data_dir}:")
+    for key, path in found.items():
+        print(f"  {key:14s} {path.name if path else 'NOT FOUND  (pattern ' + C.TABLES[key] + ')'}")
+        ok &= path is not None
+    print("\nColumns:")
+    for key, cols in configured_columns().items():
+        if found.get(key) is None:
+            continue
+        header = set(ppmi.read_table(found[key]).columns)
+        missing = sorted(cols - header)
+        print(f"  {key:14s} {'all found' if not missing else 'MISSING ' + ', '.join(missing)}")
+        ok &= not missing
+    if not ok:
+        print("\nFix ppmi_config.py (file patterns or column names) and run this again.")
+        return
+    data = ppmi.load(args.data_dir)
+    print("\nPatients left after each rule:")
+    for label, n in data["steps"]:
+        print(f"  {n:6d}  {label}")
+    p = data["patients"]
+    print(f"\nIncluded: {len(p)} patients ({int(p['female'].sum())} women). Hahnel et al. 2024 had 409.")
+    print("\nAudit by visit and sex:")
+    print(data["audit"].to_string(index=False))
+
+
+if __name__ == "__main__":
+    main()
