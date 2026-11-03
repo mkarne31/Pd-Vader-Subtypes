@@ -1,6 +1,7 @@
 # Progress report: proposal revision and RQ1 code
 
-*1 November 2026. This covers the work on branch `docs/add-proposal` (7 commits), done with Claude Code.*
+*1 November 2026, with updates from 3 November marked. This covers the work on branch `docs/add-proposal` (7 commits),
+done with Claude Code. For the current state and who does what next, start with [`handoff.md`](handoff.md).*
 
 ## 1. Status at a glance
 
@@ -11,7 +12,7 @@
   PPMI format, never real data.
 - **Not done yet:**
   - The code has not run on real PPMI data.
-  - The Stan model has never been compiled.
+  - The Stan model had never been compiled. *(Update 3 Nov: it compiles and its test passes.)*
   - A code review found 15 problems that are not fixed yet (section 6).
 
 ## 2. Proposal changes (`docs/proposal/`)
@@ -79,10 +80,11 @@ The full steps are in the main `README.md`. Run steps 2–4 in your own terminal
 ## 6. Known problems
 
 ### Not yet verified
-- **The Stan model has never been compiled or run.** CmdStan could not be installed from this session. After installing it,
-  run `python -m pytest tests/test_ltjmm.py -k fit`.
+- ~~The Stan model has never been compiled or run.~~ *Update 3 Nov:* CmdStan is installed, and the model compiles and
+  recovers known slopes on simulated data (`python -m pytest tests/test_ltjmm.py -k fit`).
 - **The PPMI file and column names are unchecked.** `check_data` will show what is missing.
-- **The full LTJMM run time is unknown.** Time it once early.
+- **The full LTJMM run time.** *Update 3 Nov:* on made-up data at PPMI size, 600 iterations took 11 min on a 10-core Mac,
+  so a full fit is roughly 7.5 hours. Confirm on real data.
 
 ### Code review findings (open, not fixed)
 The review read every change on the branch and ran small examples. Issues 2, 3 and 6 rely on PPMI coding rules recalled
