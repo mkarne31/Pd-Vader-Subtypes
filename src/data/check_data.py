@@ -1,11 +1,16 @@
 """Check a PPMI download against ppmi_config.py before running anything.
 
-    python -m src.data.check_data --data-dir data
+    python -m src.data.check_data                      # reads $PPMI_DATA_DIR (default ~/PPMI/data)
+    python -m src.data.check_data --data-dir ~/PPMI/data
+
+Run this in your own terminal, not through an AI tool: it reads individual-level PPMI data.
 
 Prints which files were found, which configured columns are missing, and (if everything needed is
 there) how many patients survive each inclusion rule. Prints counts only, never patient rows.
 """
 import argparse
+
+from src.paths import data_dir
 
 from . import ppmi
 from . import ppmi_config as C
@@ -23,12 +28,13 @@ def configured_columns():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--data-dir", default="data")
+    ap.add_argument("--data-dir", default=None, help="default: $PPMI_DATA_DIR, else ~/PPMI/data")
     args = ap.parse_args()
+    folder = data_dir(args.data_dir)
 
-    found = ppmi.find_tables(args.data_dir)
+    found = ppmi.find_tables(folder)
     ok = True
-    print(f"Files under {args.data_dir}:")
+    print(f"Files under {folder}:")
     for key, path in found.items():
         print(f"  {key:14s} {path.name if path else 'NOT FOUND  (pattern ' + C.TABLES[key] + ')'}")
         ok &= path is not None
@@ -43,7 +49,7 @@ def main():
     if not ok:
         print("\nFix ppmi_config.py (file patterns or column names) and run this again.")
         return
-    data = ppmi.load(args.data_dir)
+    data = ppmi.load(folder)
     print("\nPatients left after each rule:")
     for label, n in data["steps"]:
         print(f"  {n:6d}  {label}")

@@ -1,8 +1,8 @@
 """Where each variable lives in the PPMI download, and the Hahnel et al. 2024 cohort rules.
 
 VERIFY THESE NAMES AGAINST YOUR OWN DOWNLOAD. PPMI renames files and sometimes columns between
-data cuts. Put the CSVs anywhere under data/ and run
-    python -m src.data.check_data --data-dir data
+data cuts. Put the CSVs in your PPMI data folder OUTSIDE the repo (see src/paths.py) and run
+    python -m src.data.check_data
 which lists every file and column it could not find. Then edit this file only.
 """
 

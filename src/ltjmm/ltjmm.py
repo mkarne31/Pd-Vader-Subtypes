@@ -143,7 +143,7 @@ def fit(long, patients, outcomes=None, chains=4, iter_warmup=12500, iter_samplin
         raise ImportError("pip install cmdstanpy, then run scripts/setup_cmdstan.sh") from e
 
     inp = build_stan_input(long, patients, outcomes or OUTCOMES)
-    build_dir = Path(build_dir or REPO_ROOT / "results" / "_stan_build")
+    build_dir = Path(build_dir or REPO_ROOT / "build" / "stan")   # compiled model only, no data
     build_dir.mkdir(parents=True, exist_ok=True)
     stan_copy = build_dir / STAN_FILE.name
     if not stan_copy.exists() or stan_copy.read_text() != STAN_FILE.read_text():

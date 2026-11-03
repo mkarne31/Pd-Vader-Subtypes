@@ -1,6 +1,6 @@
 """Load PPMI study-data files into the tables the Hahnel et al. 2024 reproduction needs.
 
-    data = load("data")      # folder with the PPMI CSVs (never commit them)
+    data = load(src.paths.data_dir())   # PPMI CSVs, kept OUTSIDE the repo (see src/paths.py)
     data["patients"]   one row per included patient, indexed by PATNO:
                        female (1 = woman), age_dx, dx_date, bl_date, years_dx_to_bl, hy_bl, n_visits
     data["visits"]     one row per patient x annual visit: EVENT_ID, grid (0..T-1), visit_date,

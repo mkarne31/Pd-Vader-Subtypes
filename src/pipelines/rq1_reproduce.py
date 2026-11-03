@@ -1,7 +1,10 @@
 """RQ1: reproduce the fast/slow progression subtypes of Hahnel et al. 2024 on PPMI.
 
-    python -m src.pipelines.rq1_reproduce --data-dir data --out results/rq1
-    python -m src.pipelines.rq1_reproduce --data-dir data --out results/rq1 --quick   # fast smoke test
+    python -m src.pipelines.rq1_reproduce --quick   # fast smoke test -> $PPMI_RESULTS_DIR/rq1_quick
+    python -m src.pipelines.rq1_reproduce           # real run       -> $PPMI_RESULTS_DIR/rq1
+
+Data come from $PPMI_DATA_DIR (default ~/PPMI/data); both folders must be OUTSIDE the repo
+(src/paths.py). Run this in your own terminal, not through an AI tool (PPMI Data Use Agreement).
 
 Steps, all on the full cohort as in the paper:
   1. cohort and the 7 outcomes from PPMI                     (src/data/ppmi.py)
@@ -12,7 +15,7 @@ Steps, all on the full cohort as in the paper:
   6. final model trained 20 times + consensus clustering; the faster cluster is labelled "fast"
   7. subtype predicted from baseline only (nested CV logistic regression), overall and by sex
 
-Outputs in OUT/ (results/ is gitignored):
+Outputs in OUT/ (outside the repo):
   summary.json      counts and metrics only
   subtypes.csv      one row per PATNO: PPMI-derived, never commit or share
   trajectories.png  mean progression scores per subtype (summary level)
@@ -21,7 +24,6 @@ Reference values (Hahnel et al. 2024, PPMI): K = 2, 18% fast-progressing, baseli
 """
 import argparse
 import json
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -37,6 +39,7 @@ from src.eval.prediction_strength import select_k
 from src.eval.stability import pairwise_ari, per_patient_stability
 from src.ltjmm import ltjmm
 from src.model import tuning, vader
+from src.paths import data_dir, results_dir
 
 HAHNEL_REFERENCE = {"k": 2, "fast_fraction": 0.18, "baseline_auc": 0.68, "n_patients": 409}
 
@@ -159,8 +162,9 @@ def _jsonable(o):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--data-dir", default="data")
-    ap.add_argument("--out", default="results/rq1")
+    ap.add_argument("--data-dir", default=None, help="default: $PPMI_DATA_DIR, else ~/PPMI/data")
+    ap.add_argument("--out", default=None,
+                    help="default: $PPMI_RESULTS_DIR/rq1 (rq1_quick with --quick), else ~/PPMI/results/...")
     ap.add_argument("--quick", action="store_true", help="tiny settings to check that everything runs")
     ap.add_argument("--k", type=int, default=None, help="force the number of subtypes (skips prediction strength)")
     ap.add_argument("--reference", choices=["diagnosis", "baseline"], default="diagnosis",
@@ -169,11 +173,12 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
     cfg = QUICK if args.quick else FULL
-    out = Path(args.out)
+    folder = data_dir(args.data_dir)
+    out = results_dir(args.out, "rq1_quick" if args.quick else "rq1")
     out.mkdir(parents=True, exist_ok=True)
 
-    print("1. Loading PPMI ...")
-    data = ppmi.load(args.data_dir)
+    print(f"1. Loading PPMI from {folder} ...")
+    data = ppmi.load(folder)
     patients, visits = data["patients"], data["visits"]
     for label, n in data["steps"]:
         print(f"  {n:6d}  {label}")

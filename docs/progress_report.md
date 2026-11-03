@@ -1,17 +1,18 @@
 # Progress report: proposal revision and RQ1 code
 
-*1 November 2026. This covers the work on branch `docs/add-proposal` (7 commits), done with Claude Code.*
+*1 November 2026, with updates from 3 November marked. This covers the work on branch `docs/add-proposal` (7 commits),
+done with Claude Code. For the current state and who does what next, start with [`handoff.md`](handoff.md).*
 
 ## 1. Status at a glance
 
 - **Proposal:** copied from Overleaf into `docs/proposal/` and revised to address all four feedback points.
-- **Code:** everything needed to run RQ1 (reproduce Hähnel et al. 2024) once the PPMI files are in `data/`:
+- **Code:** everything needed to run RQ1 (reproduce Hähnel et al. 2024) once the PPMI files are in the data folder (outside the repo, see section 4):
   PPMI loader, LTJMM step, VaDER fixes, evaluation code, and one command that runs the whole pipeline.
 - **Tests:** 29 pass, 1 is skipped (the LTJMM fit, which needs CmdStan installed). The tests use small made-up tables in
   PPMI format, never real data.
 - **Not done yet:**
   - The code has not run on real PPMI data.
-  - The Stan model has never been compiled.
+  - The Stan model had never been compiled. *(Update 3 Nov: it compiles and its test passes.)*
   - A code review found 15 problems that are not fixed yet (section 6).
 
 ## 2. Proposal changes (`docs/proposal/`)
@@ -51,13 +52,14 @@ The two reliability measures are now defined:
 
 ## 4. How to run RQ1
 
-The full steps are in the main `README.md`. In short:
+The full steps are in the main `README.md`. Run steps 2–4 in your own terminal, never through an AI tool (section 8).
 1. Install the requirements, then CmdStan once: `bash scripts/setup_cmdstan.sh`. Then run `python -m pytest`.
-2. Put the PPMI CSVs in `data/`, then run `python -m src.data.check_data --data-dir data`. You should see about 423 PD patients
-   before the rules and about 409 after.
-3. Run `python -m src.pipelines.rq1_reproduce --data-dir data --out results/rq1_quick --quick` to smoke test, then without `--quick`
-   into `results/rq1`. The full LTJMM fit may take hours. Use different `--out` folders for quick and full runs (see issue 10).
-4. Compare `results/rq1/summary.json` with Hähnel: K = 2, about 18% fast-progressing, baseline AUC about 0.68.
+2. Put the PPMI CSVs in `$PPMI_DATA_DIR` (default `~/PPMI/data`, outside the repo; folders inside the repo are refused).
+   Run `python -m src.data.check_data`. You should see about 423 PD patients before the rules and about 409 after.
+3. Run `python -m src.pipelines.rq1_reproduce --quick` to smoke test (writes `$PPMI_RESULTS_DIR/rq1_quick`), then without
+   `--quick` (writes `$PPMI_RESULTS_DIR/rq1`). The full LTJMM fit may take hours. Quick and full runs use different folders
+   by default; keep it that way (see issue 10).
+4. Compare `$PPMI_RESULTS_DIR/rq1/summary.json` with Hähnel: K = 2, about 18% fast-progressing, baseline AUC about 0.68.
 
 ## 5. Our choices where the paper is not specific
 
@@ -78,10 +80,11 @@ The full steps are in the main `README.md`. In short:
 ## 6. Known problems
 
 ### Not yet verified
-- **The Stan model has never been compiled or run.** CmdStan could not be installed from this session. After installing it,
-  run `python -m pytest tests/test_ltjmm.py -k fit`.
+- ~~The Stan model has never been compiled or run.~~ *Update 3 Nov:* CmdStan is installed, and the model compiles and
+  recovers known slopes on simulated data (`python -m pytest tests/test_ltjmm.py -k fit`).
 - **The PPMI file and column names are unchecked.** `check_data` will show what is missing.
-- **The full LTJMM run time is unknown.** Time it once early.
+- **The full LTJMM run time.** *Update 3 Nov:* on made-up data at PPMI size, 600 iterations took 11 min on a 10-core Mac,
+  so a full fit is roughly 7.5 hours. Confirm on real data.
 
 ### Code review findings (open, not fixed)
 The review read every change on the branch and ran small examples. Issues 2, 3 and 6 rely on PPMI coding rules recalled
@@ -118,8 +121,11 @@ Issues 1–3 and 7–10 should be fixed before the real RQ1 run. Each fix is sma
 
 ## 8. Reminders
 
-- **PPMI data must never be committed, pushed, or uploaded anywhere (PPMI Data Use Agreement).** Keep it in `data/` and run
-  `git status` before every commit. `results/` is ignored too, because `subtypes.csv` is patient level.
+- **PPMI data must never be committed, pushed, or uploaded anywhere (PPMI Data Use Agreement).** Data and results live
+  outside the repo, in `$PPMI_DATA_DIR` and `$PPMI_RESULTS_DIR` (`src/paths.py`). Run `git status` before every commit.
+- **No AI tools on PPMI data.** The Data Use Agreement (Appendix A) forbids applying AI agents to individual-level PPMI
+  data, even ones that promise privacy. AI tools work only on code and synthetic data. Patient-level outputs
+  (`subtypes.csv`, `ltjmm.npz`, model weights, samples from models trained on PPMI) count as PPMI data.
 - `src/ltjmm/ltjmm_mvnorm_ranef.stan` is GPL-3 (from the `ltjmm` package; the notice is kept in the file). If the repo is
   public, that license applies to that file.
 
