@@ -8,6 +8,11 @@ strength (PS) is the minimum of that share over B's clusters.
 Null ("random subtyping of the same data", Hahnel et al.): A's assignments of B are randomly
 permuted, which keeps the cluster sizes but destroys any structure. We choose the smallest K whose
 mean PS beats the null with p < alpha (one-sided permutation p-value).
+
+A split "fails" when either model cannot be fit, or when the judging model (A's) uses fewer than K
+clusters on B. A collapsed judge puts everyone together, which would score a perfect PS of 1.0, so
+failed splits are dropped (NaN) instead of counted. A K is only eligible if at least half its
+splits succeed.
 """
 import numpy as np
 
@@ -42,23 +47,43 @@ def select_k(X, M, fit_predict, ks=(2, 3, 4, 5), n_splits=10, n_null=200, alpha=
 
     table = []
     for k in ks:
-        obs, used, null = [], [], np.zeros((n_splits, n_null))
+        obs, used = [], []
+        null = np.full((n_splits, n_null), np.nan)
+        n_failed = 0
         for s, (a, b) in enumerate(splits):
             seed_s = int(seed + 1000 * k + s)
-            pred_a = fit_predict(X[a], M[a], k, seed_s)
-            pred_b = fit_predict(X[b], M[b], k, seed_s + 500)
-            test_labels = pred_b(X[b], M[b])
-            judged = pred_a(X[b], M[b])
+            try:
+                pred_a = fit_predict(X[a], M[a], k, seed_s)
+                pred_b = fit_predict(X[b], M[b], k, seed_s + 500)
+                test_labels = np.asarray(pred_b(X[b], M[b]))
+                judged = np.asarray(pred_a(X[b], M[b]))
+            except Exception:
+                test_labels = judged = None
+            if judged is None or len(np.unique(judged)) < k:
+                # failed fit or collapsed judge: would otherwise score a perfect 1.0 (bug 7)
+                n_failed += 1
+                obs.append(np.nan)
+                continue
             obs.append(prediction_strength(test_labels, judged))
             used.append(len(np.unique(test_labels)))
             for j in range(n_null):
                 null[s, j] = prediction_strength(test_labels, rng.permutation(judged))
         obs = np.array(obs)
-        null_means = np.nanmean(null, axis=0)
-        p = (1 + np.sum(null_means >= np.nanmean(obs))) / (1 + n_null)
-        table.append({"k": int(k), "ps_mean": float(np.nanmean(obs)), "ps_sd": float(np.nanstd(obs)),
-                      "null_mean": float(np.nanmean(null_means)), "p_value": float(p),
-                      "clusters_used_mean": float(np.mean(used))})
-    # a K whose models leave clusters empty is not really K subtypes, so it cannot be chosen
-    significant = [r["k"] for r in table if r["p_value"] < alpha and r["clusters_used_mean"] == r["k"]]
+        n_ok = n_splits - n_failed
+        if n_ok == 0:
+            ps_mean, ps_sd, null_mean, p = np.nan, np.nan, np.nan, 1.0
+        else:
+            null_means = np.nanmean(null, axis=0)
+            ps_mean, ps_sd = np.nanmean(obs), np.nanstd(obs)
+            null_mean = np.nanmean(null_means)
+            p = (1 + np.sum(null_means >= ps_mean)) / (1 + n_null)
+        table.append({"k": int(k), "ps_mean": float(ps_mean), "ps_sd": float(ps_sd),
+                      "null_mean": float(null_mean), "p_value": float(p),
+                      "clusters_used_mean": float(np.mean(used)) if used else 0.0,
+                      "n_failed_splits": int(n_failed)})
+    # a K whose models leave clusters empty is not really K subtypes, so it cannot be chosen;
+    # neither can a K where most splits failed
+    significant = [r["k"] for r in table
+                   if r["p_value"] < alpha and r["clusters_used_mean"] == r["k"]
+                   and r["n_failed_splits"] <= n_splits / 2]
     return {"best_k": min(significant) if significant else None, "table": table}

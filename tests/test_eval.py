@@ -124,3 +124,33 @@ def test_rapid_progression_top_quartile():
     change = np.array([1, 2, 3, 4, 5, 6, 7, 8, np.nan])
     r = rapid_progression(change)
     assert np.nansum(r) == 2 and np.isnan(r[-1])
+
+
+def test_select_k_ignores_collapsed_judge():
+    """Bug 7: a judging model that puts everyone in one cluster must not score PS = 1.0."""
+    X = np.zeros((40, 3, 2)); M = np.ones_like(X)
+
+    def collapsed(Xa, Ma, k, seed):
+        return lambda Xb, Mb: np.zeros(len(Xb), int)
+
+    out = select_k(X, M, collapsed, ks=(2,), n_splits=4, n_null=10)
+    row = out["table"][0]
+    assert row["n_failed_splits"] == 4
+    assert np.isnan(row["ps_mean"])
+    assert out["best_k"] is None
+
+
+def test_consensus_returns_exactly_k_groups_on_ties():
+    """Bug 9: identical runs with 2 groups, asked for 3, must still give 3 groups."""
+    runs = [np.array([0, 0, 0, 1, 1, 1])] * 5
+    labels = consensus_labels(runs, 3)
+    assert sorted(np.unique(labels)) == [0, 1, 2]
+
+
+def test_summary_json_has_no_nan():
+    """Bug 12: NaN (numpy or Python) must become null so summary.json is valid JSON."""
+    import json
+    from src.pipelines.rq1_reproduce import _jsonable
+    s = json.dumps(_jsonable({"a": np.float64("nan"), "b": float("nan"), "c": np.array([1.0, np.nan]),
+                              "d": np.int64(3)}), allow_nan=False)
+    assert json.loads(s) == {"a": None, "b": None, "c": [1.0, None], "d": 3}

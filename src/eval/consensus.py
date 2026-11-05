@@ -4,7 +4,7 @@ The paper does not say which consensus method was used. We use the common approa
 Monti et al. 2003: average-linkage hierarchical clustering on 1 - co-assignment frequency.
 """
 import numpy as np
-from scipy.cluster.hierarchy import fcluster, linkage
+from scipy.cluster.hierarchy import cut_tree, linkage
 from scipy.spatial.distance import squareform
 
 
@@ -18,8 +18,16 @@ def coassignment(label_runs):
 
 
 def consensus_labels(label_runs, n_clusters):
-    """Final labels 0..K-1 from repeated runs. Label numbers are arbitrary; order them afterwards."""
+    """Final labels 0..K-1 from repeated runs. Label numbers are arbitrary; order them afterwards.
+
+    Always returns exactly n_clusters groups (if there are at least that many patients). fcluster's
+    "maxclust" can return fewer when distances tie, which crashed the AUC step (bug 9); cutting the
+    tree at a fixed number of groups does not have that problem.
+    """
     D = 1.0 - coassignment(label_runs)
     np.fill_diagonal(D, 0.0)
     Z = linkage(squareform(D, checks=False), method="average")
-    return fcluster(Z, t=n_clusters, criterion="maxclust") - 1
+    labels = cut_tree(Z, n_clusters=n_clusters).ravel()
+    # renumber 0..K-1 in order of first appearance
+    _, labels = np.unique(labels, return_inverse=True)
+    return labels

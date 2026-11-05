@@ -153,9 +153,11 @@ def _jsonable(o):
         return {str(k): _jsonable(v) for k, v in o.items()}
     if isinstance(o, (list, tuple)):
         return [_jsonable(v) for v in o]
+    if isinstance(o, np.ndarray):
+        return [_jsonable(v) for v in o.tolist()]
     if isinstance(o, np.generic):
-        return o.item()
-    if isinstance(o, float) and np.isnan(o):
+        o = o.item()  # convert first, so a numpy NaN is caught below (bug 12)
+    if isinstance(o, float) and not np.isfinite(o):
         return None
     return o
 
@@ -211,7 +213,7 @@ def main():
                             outer_repeats=cfg["cv_repeats"], inner_repeats=cfg["cv_repeats"], seed=args.seed)
 
     summary = summarize(sub, female, base_cv, fast, data["steps"], res.diagnostics, seed=args.seed)
-    (out / "summary.json").write_text(json.dumps(_jsonable(summary), indent=2))
+    (out / "summary.json").write_text(json.dumps(_jsonable(summary), indent=2, allow_nan=False))
     pd.DataFrame({C.ID: subjects, "subtype": sub["labels"], "fast": fast, "female": female,
                   "stability": sub["stability"], "baseline_prob_fast": base_cv["oof_prob"]}
                  ).to_csv(out / "subtypes.csv", index=False)
