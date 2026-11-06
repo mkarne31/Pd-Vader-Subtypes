@@ -63,7 +63,8 @@ The proposal (revised to address the feedback) is in `docs/proposal/`.
 - **Verified on the real PPMI download (03 Nov 2026 cut, 6 Nov):** all file and column names; the cohort comes out at
   402 patients (Hähnel: 409); `--quick` runs end to end. Details in `progress_report.md` section 10.
 - **Not verified:** the coding rules (SCOPA-AUT 9, code 101, valid ranges, `PAG_NAME`) against the data dictionary;
-  the full-fit confirmation (started 05:06 on 6 Nov). The light-fit results are in `rq1_results.md`.
+  the coding rules only. RQ1 itself is done: full fit, light fit, a hyperparameter search and a random-forest variant,
+  all in `rq1_results.md`.
 - **LTJMM speed on PPMI** (10-core MacBook): 2 chains x 600 iterations = 19.6 min, so **8-14 hours** for Hähnel's
   4 chains x 25,000 iterations and **2-3 hours** for `--ltjmm light` (4 x 5,000). Stan uses one core per chain and no
   GPU, so a cluster does not shorten a single fit.

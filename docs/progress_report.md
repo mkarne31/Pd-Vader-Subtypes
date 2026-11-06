@@ -21,7 +21,9 @@ done with Claude Code. For the current state and what to do next, start with [`h
     configured; the cohort is 402 patients (Hähnel: 409); `--quick` ran end to end in 20 minutes. The light MCMC run
     finished at 04:52 (93 min); its results are in [`rq1_results.md`](rq1_results.md): K = 2, five of six
     reproduction criteria met (the fast fraction is 41 % vs Hähnel's 18 %); by sex, stability is "equal" and the
-    prediction gaps are "inconclusive". The full run started at 05:06; a `--search 24` variant is running.
+    prediction gaps are "inconclusive". The full run (05:06–09:42) confirms it: K = 2, fast 39 %, AUC 0.685 / 0.728,
+    same verdicts. A hyperparameter search recovers a Hähnel-sized fast cluster (15 %, 73 % men) but as K = 3; a
+    random forest does not beat logistic regression. RQ1 is answered; see `rq1_results.md`.
 
 ## 2. Proposal changes (`docs/proposal/`)
 
@@ -248,9 +250,16 @@ baseline AUC 0.676, follow-up AUC 0.721. By sex: stability gap +0.011 [−0.003,
 [−0.244, −0.000] and follow-up gap −0.106 [−0.224, +0.013] → inconclusive. Full tables, interpretation and limitations:
 [`rq1_results.md`](rq1_results.md).
 
-**Runs in progress.** The full Hähnel fit started at 05:06 → `rq1/` (about 6 h: 5.5 h Stan, 0.5 h VaDER and prediction).
-`--search 24` on the cached light fit → `rq1_light_search/`. `--rf` pending. The LTJMM cache is per output folder: copy
-`ltjmm.npz` into a new `--out` folder to reuse it.
+**Full run (05:06–09:42, `rq1/`).** LTJMM 4 × 25,000 converged (R-hat 1.018 over all parameters, 0 divergences,
+269 min). K = 2; 158 fast / 244 slow (39 %); men 69.6 % vs 64.3 %; baseline AUC 0.685, follow-up 0.728; by sex the
+stability gap is +0.012 (equal) and the AUC gaps −0.149 and −0.127 (inconclusive). Compared with the light fit: 8
+patients moved, AUCs within 0.01, identical verdicts.
+
+**Robustness runs on the cached light fit** (the cache is per output folder: copy `ltjmm.npz` into the new `--out`
+folder first). `--search 24`: searched settings (lr 0.01) make K = 2 no better than random and pick K = 3, whose fastest
+cluster (60 patients, 15 %, 73 % men, AUC 0.70 / 0.78) matches Hähnel's fast subtype in size and composition, at lower
+stability (ARI 0.68). `--rf`: random forest 0.636 / 0.693, below logistic. Full tables and interpretation:
+[`rq1_results.md`](rq1_results.md).
 
 **Data use.** The counts above are aggregates. Whether such numbers may be pasted into an AI tool is still the open
 question for the instructor (handoff, section 1); no patient-level file has left the data folder.
