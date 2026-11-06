@@ -19,7 +19,9 @@ done with Claude Code. For the current state and what to do next, start with [`h
     rules are still unchecked against the data dictionary.
   - *Update 6 Nov:* the code ran on the real PPMI download (section 10). All file and column names were found as
     configured; the cohort is 402 patients (Hähnel: 409); `--quick` ran end to end in 20 minutes. The light MCMC run
-    was started at 03:20 on 6 Nov and the full run follows; no real results yet.
+    finished at 04:52 (93 min); its results are in [`rq1_results.md`](rq1_results.md): K = 2, five of six
+    reproduction criteria met (the fast fraction is 41 % vs Hähnel's 18 %); by sex, stability is "equal" and the
+    prediction gaps are "inconclusive". The full run started at 05:06; a `--search 24` variant is running.
 
 ## 2. Proposal changes (`docs/proposal/`)
 
@@ -240,9 +242,15 @@ two-thirds of the cohort and K = 2 scored below its null, which is what an untra
 servers) or the home desktop (Ryzen 5 1600X, 1.5–2× slower per core) does not shorten a single fit; they only help for
 many fits at once (RQ2) or as always-on machines.
 
-**Runs started.** `--ltjmm light` at 03:20 on 6 Nov → `$PPMI_RESULTS_DIR/rq1_light/`; the full run follows →
-`$PPMI_RESULTS_DIR/rq1/`. With the LTJMM fit cached, every VaDER-side rerun (`--k 2`, `--search 24`, `--rf`) takes
-minutes. If K ≠ 2 is chosen, a forced `--k 2` run is reported alongside it for comparability with Hähnel.
+**Light run (03:20–04:52, `rq1_light/`).** LTJMM converged (R-hat 1.015 over all parameters, 0 divergences, 67 min).
+K = 2 by prediction strength; 166 fast / 236 slow; fast faster on 7/7 outcomes; men 69.9 % of fast vs 64.0 % of slow;
+baseline AUC 0.676, follow-up AUC 0.721. By sex: stability gap +0.011 [−0.003, +0.025] → equal; baseline AUC gap −0.122
+[−0.244, −0.000] and follow-up gap −0.106 [−0.224, +0.013] → inconclusive. Full tables, interpretation and limitations:
+[`rq1_results.md`](rq1_results.md).
+
+**Runs in progress.** The full Hähnel fit started at 05:06 → `rq1/` (about 6 h: 5.5 h Stan, 0.5 h VaDER and prediction).
+`--search 24` on the cached light fit → `rq1_light_search/`. `--rf` pending. The LTJMM cache is per output folder: copy
+`ltjmm.npz` into a new `--out` folder to reuse it.
 
 **Data use.** The counts above are aggregates. Whether such numbers may be pasted into an AI tool is still the open
 question for the instructor (handoff, section 1); no patient-level file has left the data folder.
