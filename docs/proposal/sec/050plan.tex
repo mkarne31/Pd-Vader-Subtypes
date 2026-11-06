@@ -37,8 +37,8 @@ All & & Literature review; midterm and final reports \\
 \subsection{Compute and Storage}
 \begin{itemize}
   \item \textbf{Data size:} about 410 patients $\times$ 5--6 visits $\times$ 7 outcomes. Raw PPMI tables are under 1\,GB; total storage including checkpoints and results is under 5\,GB.
-  \item \textbf{GPU:} one modest GPU (Google Colab or a CMU/PSC allocation). A single VaDER run takes minutes. We estimate about 400 training runs in total (bootstrap resamples $\times$ values of $K$ $\times$ model variants $\times$ ablations, plus five cross-fitting folds), or roughly 10--20 GPU-hours.
-  \item \textbf{CPU:} standard laptops for data processing, baselines, and statistical tests (a few CPU-hours). LTJMM runs in R/Stan on CPU: one full-cohort fit plus one refit per cross-fitting fold.
+  \item \textbf{Compute for VaDER:} a laptop CPU is enough (seconds per fit); a CMU/PSC allocation only for many LTJMM fits. We estimate a few hundred training runs in total (bootstrap resamples $\times$ values of $K$ $\times$ model variants $\times$ ablations, plus five cross-fitting folds). Cloud notebook services such as Google Colab are not used, because PPMI data may not go to cloud services.
+  \item \textbf{CPU:} standard laptops for data processing, baselines, and statistical tests (a few CPU-hours). LTJMM runs in Stan (CmdStanPy) on CPU: one full-cohort fit plus one refit per cross-fitting fold.
 \end{itemize}
 
 \subsection{Risks and Mitigations}
@@ -48,5 +48,6 @@ All & & Literature review; midterm and final reports \\
   \item \textbf{LTJMM run time.} Each LTJMM fit uses MCMC. We time one fit early; if six fits are too slow, we reduce the number of iterations and report the change.
   \item \textbf{Legacy VaDER code.} We re-implement in PyTorch rather than depend on outdated TensorFlow versions.
   \item \textbf{Biomarker coverage.} If some biomarkers are sparse, we restrict the analysis to those with adequate coverage and report missingness.
+  \item \textbf{Team size.} The project is carried by one member. Scope is trimmed to the minimum deliverable first (reproduction, by-sex evaluation, biomarkers); stretch goals are dropped before the minimum deliverable is.
   \item \textbf{Data use.} PPMI data stays on approved members' machines and is not shared beyond the named investigators or uploaded to third-party services, per the PPMI Data Use Agreement.
 \end{itemize}

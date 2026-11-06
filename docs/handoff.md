@@ -1,17 +1,18 @@
 # Handoff: where the project stands
 
-*3 November 2026. Start here. The details are in [`progress_report.md`](progress_report.md).*
+*5 November 2026. Start here. The details are in [`progress_report.md`](progress_report.md).*
+
+The project is now one student (Vikram) working with Claude Code. Meilin and Maitreyee are no longer contributing.
 
 ## In short
-- **Built:** the RQ1 pipeline (reproduce Hähnel et al. 2024). It's tested on made-up data and merged into `main`. It has **not** run on
-  real PPMI data yet.
-- **Before the real run:** the PPMI download, fixing the known bugs, and matching a few details to Hähnel's published code
-  (section 6).
-- **Read section 1 before you touch PPMI data.** Breaking the Data Use Agreement ends PPMI access for all of us.
+- **Built:** the RQ1 pipeline (reproduce Hähnel et al. 2024), in a "lightweight" form (see section 6). It is tested on
+  made-up data and lives on branch `lightweight-hahnel`. It has **not** run on real PPMI data yet.
+- **Review findings 1-15** are fixed on that branch. The PPMI file names and coding rules are still unchecked against
+  the data dictionary (section 8, step 3).
+- **Read section 1 before you touch PPMI data.** Breaking the Data Use Agreement ends PPMI access.
 
 ## 1. Rules first (PPMI Data Use Agreement, v5.0)
-- **Register with PPMI and sign the Data Use Agreement yourself** before you use the data (paragraph 4). Each of us uses our
-  own download.
+- **Register with PPMI and sign the Data Use Agreement yourself** before you use the data (paragraph 4).
 - **No AI tools on PPMI data:** not Claude Code, Copilot, ChatGPT, or Gemini in Colab.
   - Appendix A bans applying AI agents to individual-level PPMI data, even tools that promise privacy.
   - AI is fine for writing code and for synthetic data.
@@ -28,26 +29,26 @@
 
 ## 2. Set up (about 20 minutes)
 ```bash
-git pull                                              # main has everything
+git checkout lightweight-hahnel                       # or merge it into main first
 python -m venv .venv && source .venv/bin/activate     # we use Python 3.13
 pip install -r requirements.txt
 bash scripts/setup_cmdstan.sh                         # once, ~10 min (CmdStan for LTJMM)
-python -m pytest                                      # 34 tests, ~1 min, all should pass
+python -m pytest                                      # all should pass (the LTJMM fit test needs CmdStan)
 ```
 Once you have your own PPMI download, run these in a plain terminal:
 ```bash
 export PPMI_DATA_DIR=~/PPMI/data PPMI_RESULTS_DIR=~/PPMI/results   # put these in ~/.zshrc or ~/.bashrc
 python -m src.data.check_data                 # missing files and columns, patients left after each cohort rule
-python -m src.pipelines.rq1_reproduce --quick # crash check, ~15-20 min
-python -m src.pipelines.rq1_reproduce         # real run, LTJMM takes hours
+python -m src.pipelines.rq1_reproduce --quick # crash check, ~15 min
+python -m src.pipelines.rq1_reproduce         # real run, ~7.5 h (add --ltjmm light for ~1.5 h)
 ```
 
 ## 3. What exists
 ```
 src/data/       PPMI loading and Hähnel's cohort rules (all file/column names: ppmi_config.py)
 src/ltjmm/      LTJMM in Stan (from the ltjmm R package), run through CmdStanPy
-src/model/      VaDER in PyTorch (vader.py), hyperparameter search (tuning.py)
-src/eval/       choosing K, consensus, stability, bootstrap gap with the ±0.10 margin, AUC, cross-fitting
+src/model/      VaDER in PyTorch (vader.py), published PPMI hyperparameters and optional random search (tuning.py)
+src/eval/       choosing K, consensus, stability, bootstrap gap with the ±0.10 margin, AUC (logistic, optional random forest), cross-fitting
 src/pipelines/  rq1_reproduce.py runs it all
 src/paths.py    where data and results live (outside the repo)
 tests/          one test file per area, made-up data only
@@ -63,14 +64,14 @@ The proposal (revised to address the feedback) is in `docs/proposal/`.
   - the PPMI file and column names, which come from memory, not a real download
   - whether our cohort comes out at Hähnel's 409 patients
   - anything on real data
-- **LTJMM speed** (made-up data at PPMI size, 10-core Mac): 600 iterations took 11 min, so a full fit at Hähnel's 25,000
-  iterations is roughly **7.5 hours**.
-  - The `--quick` run's LTJMM fit has not converged (R-hat 1.6). It is a crash check only.
+- **LTJMM speed** (made-up data at PPMI size, 10-core Mac): about **7.5 hours** for Hähnel's 4 chains x 25,000
+  iterations, about 1.5 hours for `--ltjmm light` (4 x 5,000). Not yet timed on PPMI.
+  - The `--quick` run's LTJMM fit does not converge. It is a crash check only.
 
 ## 5. Compute
 - **A laptop is enough** for VaDER (seconds per fit) and for one overnight LTJMM fit.
-- **Bridges-2** (course allocation `cis260266p`, ~11,000 GPU SU left, ends 2027-03-15) is for running many LTJMM fits at
-  once. RQ2 needs 5 more.
+- **Bridges-2** (course allocation `cis260266p`, ~11,000 GPU SU left, ends 2027-03-15) is only worth it for running many
+  LTJMM fits at once (RQ2 needs 5 more). RQ1 does not need it.
   - Cost: 1 SU per GPU-hour, so about 8 SU per fit.
   - Don't use the 15-418 allocation (`cis260304p`); it belongs to another course.
 - **On Bridges-2:**
@@ -79,52 +80,85 @@ The proposal (revised to address the feedback) is in `docs/proposal/`.
   - Install CmdStan there too.
   - Don't use AI tools on the cluster (including Copilot over VS Code Remote-SSH).
 
-## 6. Open work (suggested owners, by proposal role; reassign freely)
+## 6. What changed on branch `lightweight-hahnel`
+Same steps as Hähnel et al. 2024, but cheaper. Details and reasons: `progress_report.md`, section "Lightweight Hähnel pipeline".
 
-**Before the real RQ1 run**
+**Differences from the paper (on purpose)**
+- Their published final PPMI hyperparameters (Supplementary Table 9: K = 2, learning rate 1e-4, batch 16, hidden layers
+  [64, 1], so our `hidden=64`, `latent_dim=1`) instead of the 360-setting x 20-repeat search (about 30 CPU-hours).
+  `--search N` runs a small random search instead.
+- Logistic regression (plus optional random forest with their published settings, `--rf`) instead of logistic + random
+  forest + XGBoost.
+- Our PyTorch VaDER (standard LSTM, z fed at every decoder step) instead of their TensorFlow peephole LSTM.
+- 200 permutations and 10 repeats of 2-fold CV for prediction strength, instead of 1000 and 20.
+- Consensus by complete-linkage clustering of co-assignment, as in the VaDER package.
 
-| Task | Suggested owner | Where |
-|---|---|---|
-| PPMI download, `check_data`, fix names, cohort audit | Vikram | `src/data/ppmi_config.py` |
-| Fix data bugs 1–6 and 11 (treated patients counted as untreated, PIGD and SCOPA codes, date math) | Vikram | `progress_report.md` §6 |
-| Match the pipeline to Hähnel's published code (list below) | Meilin | `src/pipelines`, `src/model`, `src/ltjmm` |
-| Fix pipeline and model bugs 8, 10, 13–15 | Meilin | `progress_report.md` §6 |
-| Fix evaluation bugs 7, 9, 12 (prediction strength, consensus, JSON) | Maitreyee | `src/eval/` |
-| Agree in writing what counts as "reproduced", **before** seeing results | Team | suggestion: K = 2, 10–30% fast, fast group declines faster on most outcomes, AUC within ~0.05 of 0.68 |
-| Bridges-2 job script for the full run | whoever runs it | |
+**Changed to match their code**
+- Time since diagnosis and age at diagnosis are divided by 10 and not centred.
+- VaDER input: LTJMM predictions at latent times -10, 0, +10 years on the common timescale, minus each patient's value at
+  -10 years, divided by the SD across patients at -10 years. Their code subtracts the earliest time point although the
+  paper's text says t = 0.
+- Early stopping (ratio 0.03 over 8 epochs), 10 pretraining epochs, no KL warm-up, seed 1.
+- Our choice (the paper does not say): all scheduled PPMI visits BL-V17 through 2020 feed the LTJMM; the grid is months
+  since baseline.
 
-**Hähnel's code vs ours.** Their code is on GitHub at `SCAI-BIO/PD-progression-types`. The VaDER settings below were
-checked in `model_training/vader_training.py`; the LTJMM settings come from a first read.
+**Bugs.** Review findings 1-15 (`progress_report.md` section 6) are fixed on this branch: 7, 9 and 12 by Maitreyee's merged
+branch, 13 by removing the baseline reference option, 14 is moot (VaDER always sees 3 fixed time points), 15 by taking the
+outcome order from the LTJMM result.
 
-| | Hähnel's code | Ours now |
-|---|---|---|
-| VaDER input | LTJMM predictions at latent times −1, 0, +1 (time is divided by 10, so −10, 0, +10 years), z-scored by the SD at the earliest time, NaN → 0 | LTJMM predictions at each patient's visit times |
-| K searched | 2, 3, 4 | 2–5 |
-| Hyperparameter search | 360 samples; hidden layers = 2-layer combinations of 1–64 nodes; 50 epochs; early stopping (ratio 0.03, 8 batches) | 10 samples per K; one hidden size; no early stopping |
-| Prediction strength | 2-fold splits × 20 repeats, 1,000 permutations | half-splits × 10, 200 permutations |
-| LTJMM | thin = 5, seed 1, time and age at diagnosis divided by 10 | thin = 50, seed 0, years |
+**Still to verify against the PPMI data dictionary** (these come from memory):
+- file and column names
+- SCOPA-AUT code 9 recoding (3 on SCAU8-13, missing elsewhere)
+- code 101 ("unable to rate") on the PIGD items
+- valid ranges of the items
+- event IDs V01-V17 and their months
 
-Check their LICENSE before reusing anything. A first read says CC BY-NC-ND 4.0, which means: read it, but write our own
-version rather than copying modified code into our repo.
+**Their code.** `SCAI-BIO/PD-progression-types`. Check its LICENSE before reusing anything: a first read says
+CC BY-NC-ND 4.0, so read it, but write our own version.
 
-**After RQ1** (proposal timeline, weeks 3–7)
+## 7. Reproduction criteria (decide before the run)
+Write these down, and change them if you disagree, **before** you see any result. This is a proposal.
 
-| Task | Suggested owner |
+| Check | Criterion |
 |---|---|
-| Baselines: GMM on baseline features, rule-based subtypes (RQ4), direct prediction without subtypes | Maitreyee |
-| Stability over patient bootstrap resamples (the code does random seeds only so far) | Maitreyee |
-| Synthetic-data generator from *published* summary numbers, plus a simulation of which sex gaps are detectable. Start from `write_ppmi()` in `tests/test_ppmi.py`. | Maitreyee |
-| RQ2 cross-fitted prognosis script (building blocks in `src/eval/crossfit.py`) | Meilin + Maitreyee |
-| RQ3 biomarkers (SAA, NfL, CSF Aβ42 and p-tau): extract the tables, fit subtype × sex models | Vikram |
-| Medication (LEDD) reporting | Vikram |
-| SexVaDER, a stretch goal (`vader.fit(..., cond=True)` already exists) | Meilin |
+| K | K = 2, chosen by prediction strength |
+| Fast fraction | between 10% and 30% (Hähnel: 74 of 409 = 18%) |
+| Direction | the fast subtype declines faster on at least 5 of the 7 outcomes |
+| Sex | men over-represented in the fast subtype (direction only; Hähnel: 73.0% vs 65.4%) |
+| Baseline AUC | within 0.08 of 0.68 |
+| Follow-up AUC | within 0.08 of 0.79 (baseline + 1 follow-up visit) |
 
-## 7. Decisions already made
+Anything outside is reported as "not reproduced", with the number. It is not reported as "failed to run".
+
+## 8. Runbook: RQ1 in one day
+All data commands in a plain terminal (not Claude Code).
+1. **Get the code.** Merge `lightweight-hahnel` into `main` (or check it out). `pip install -r requirements.txt`,
+   `bash scripts/setup_cmdstan.sh`, `python -m pytest`.
+2. **Set the env vars** `PPMI_DATA_DIR` and `PPMI_RESULTS_DIR` (outside the repo). Write down the download date.
+3. **Check the data.** `python -m src.data.check_data`. Fix names in `src/data/ppmi_config.py` until all files and
+   columns are found and the cohort is near 409. Check these in the PPMI data dictionary: file and column names,
+   SCOPA-AUT code 9 recoding, code 101 on the PIGD items, item valid ranges, event IDs V01-V17 and their months.
+4. **Crash check.** `python -m src.pipelines.rq1_reproduce --quick` (~15 min).
+5. **Full run.** `python -m src.pipelines.rq1_reproduce` (~7.5 h, start it in the morning or overnight). If time is
+   short, use `--ltjmm light` (~1.5 h) and look at the R-hat line in the output.
+6. **Read** the `"comparison"` block at the end of `$PPMI_RESULTS_DIR/rq1/summary.json` (or `rq1_light`) against the
+   criteria in section 7.
+7. **Write up.** Counts and metrics only, the data version, and the list of deviations from section 6.
+
+## After RQ1
+- RQ2: cross-fitted prognosis script (building blocks in `src/eval/crossfit.py`).
+- RQ3: biomarkers (SAA, NfL, CSF Aβ42 and p-tau), subtype x sex models.
+- RQ4: rule-based subtypes, and the other baselines (GMM on baseline features, direct prediction without subtypes).
+- Stability over patient bootstrap resamples (the code does random seeds only so far).
+- Medication (LEDD) reporting.
+- Stretch: SexVaDER (`vader.fit(..., cond=True)` already exists).
+
+## Decisions already made
 - **Leakage:**
   - The full-cohort fit is used for the reproduction and the biomarkers.
   - The prognosis test uses 5-fold cross-fitting.
   - Held-out patients never pass through LTJMM or VaDER; a baseline-only classifier scores them.
-- **LTJMM:** kept, and done as faithfully to Hähnel as possible.
+- **LTJMM:** kept, and done as faithfully to Hähnel as the compute allows.
 - **Sex:** no claim that the latent space is sex-invariant. SexVaDER is a stretch goal; the question is only whether
   stratifying on sex gives better results.
 - **Reliability:**
@@ -133,13 +167,14 @@ version rather than copying modified code into our repo.
   - Women minus men gaps are judged against ±0.10, with 2,000 patient bootstrap resamples. The verdict is equal,
     different, or inconclusive.
 - **Data:** data stays outside the repo, and no AI tools touch PPMI data.
+- **Scope:** with one person, the minimum deliverable comes first (reproduction, by-sex evaluation, biomarkers).
 
-## 8. How we work in git
-- **One branch per task**, with a pull request into `main`. Keep PRs small.
-- **Run `git status` before every commit.** The `.gitignore` also blocks `.csv`, `.npz`, `.pt` and `results/` as a backstop.
-- **Run `python -m pytest` before pushing.**
+## How to work in version control
+- One branch per task, with a pull request into `main`. No coordination needed.
+- Run `git status` before every commit. The `.gitignore` also blocks `.csv`, `.npz`, `.pt` and `results/` as a backstop.
+- Run `python -m pytest` before pushing.
 
 ## 9. Where to look
 - [`README.md`](../README.md): setup and how to run RQ1
-- [`progress_report.md`](progress_report.md): proposal changes, our choices (§5), the 15 review findings (§6)
+- [`progress_report.md`](progress_report.md): proposal changes, our choices (§5), the 15 review findings and their status (§6)
 - [`proposal/`](proposal/): the plan

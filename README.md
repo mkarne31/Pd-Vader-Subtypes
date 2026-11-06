@@ -14,7 +14,7 @@ The plan is in [`docs/proposal/`](docs/proposal/) (LaTeX copy of our Overleaf pr
 docs/proposal/     project proposal (LaTeX)
 src/data/          PPMI loading, Hahnel et al. cohort rules, file/column config (ppmi_config.py)
 src/ltjmm/         LTJMM disease-timescale alignment (Stan model from the ltjmm R package, run via CmdStanPy)
-src/model/         VaDER in PyTorch (vader.py), hyperparameter search (tuning.py)
+src/model/         VaDER in PyTorch (vader.py), published PPMI hyperparameters and optional random search (tuning.py)
 src/eval/          label matching, consensus, prediction strength, stability, bootstrap + margin, baseline prediction, cross-fitting
 src/pipelines/     end-to-end scripts (rq1_reproduce.py)
 tests/             pytest suite (no real data)
@@ -42,19 +42,52 @@ Run these in your own terminal, never through Claude Code or another AI tool (se
    python -m src.data.check_data
    ```
    If something is missing, fix the names in `src/data/ppmi_config.py` (PPMI renames files between downloads).
-3. Smoke test (minutes, results not meaningful), then the real run:
+3. Crash check, then the real run:
    ```bash
-   python -m src.pipelines.rq1_reproduce --quick    # writes $PPMI_RESULTS_DIR/rq1_quick
-   python -m src.pipelines.rq1_reproduce            # writes $PPMI_RESULTS_DIR/rq1
+   python -m src.pipelines.rq1_reproduce --quick                  # ~15 min, results not meaningful -> rq1_quick
+   python -m src.pipelines.rq1_reproduce                          # full Hahnel MCMC, ~7.5 h -> rq1
+   python -m src.pipelines.rq1_reproduce --ltjmm light            # shorter MCMC, ~1.5 h -> rq1_light
    ```
-   The real LTJMM fit uses Hahnel's MCMC settings (4 chains x 25,000 iterations) and can take hours; it is cached in
-   `$PPMI_RESULTS_DIR/rq1/ltjmm.npz`, so later runs reuse it (`--refit-ltjmm` to redo). Time it once early.
-4. Read `$PPMI_RESULTS_DIR/rq1/summary.json` (counts and metrics only) and compare with Hahnel et al.: K = 2,
-   18% fast-progressing, baseline AUC about 0.68. `subtypes.csv` is patient level: never commit or share it.
+   Full command line:
+   ```
+   python -m src.pipelines.rq1_reproduce [--quick] [--k K] [--search N] [--rf] [--ltjmm {hahnel,light}]
+                                         [--refit-ltjmm] [--seed S] [--data-dir DIR] [--out DIR]
+   ```
+   - `--ltjmm hahnel` (default): 4 chains x 25,000 iterations, about 7.5 h on a 10-core laptop (measured on made-up
+     data at PPMI size, not on PPMI).
+   - `--ltjmm light`: 4 chains x 5,000 iterations, about 1.5 h. The R-hat < 1.05 check in the output says whether
+     it was enough.
+   - `--search N`: small random hyperparameter search (N settings per K over Hahnel's grid, about 2 s per fit)
+     instead of the published settings. `--rf`: also fit a random forest. `--k K`: fix K instead of choosing it.
+   - `--refit-ltjmm`: ignore the cached LTJMM fit. The cache (`ltjmm.npz`) is reused only if the data fingerprint and
+     the MCMC settings match.
+4. Outputs in the results folder: `summary.json` (counts and metrics only), `subtypes.csv` (patient level: never
+   commit or share), `cohort_audit.csv`, `prediction_strength.csv`, `vader_trials.csv` (with `--search`),
+   `trajectories.png`, `ltjmm.npz` (patient level), `run.log`.
+5. Read the `"comparison"` block at the end of `summary.json`. Targets from Hahnel et al.:
 
-Choices the paper leaves open (e.g. how "t = 0" is defined for progression scores, `--reference diagnosis|baseline`,
-and how hyperparameters are scored) are listed in [`docs/progress_report.md`](docs/progress_report.md), section 5,
-together with the known open issues.
+   | | Hahnel et al. |
+   |---|---|
+   | Patients | 409 |
+   | K | 2 |
+   | Fast / slow | 74 / 335 (18% fast) |
+   | Men | 73.0% in fast, 65.4% in slow |
+   | Baseline AUC | 0.68 (best of their three models) |
+   | Baseline + 1 follow-up visit AUC | 0.79 |
+
+   The criteria for calling it "reproduced" are in [`docs/handoff.md`](docs/handoff.md); decide them before the run.
+
+### What "lightweight" means
+Same steps as Hahnel et al. 2024, but cheaper:
+- Their published final PPMI hyperparameters (Supplementary Table 9: K = 2, learning rate 1e-4, batch 16, hidden layers
+  [64, 1]) instead of their 360-setting x 20-repeat search (about 30 CPU-hours).
+- Logistic regression (plus optional random forest with their published settings) instead of logistic + random forest + XGBoost.
+- Our PyTorch VaDER (standard LSTM, z fed at every decoder step) instead of their TensorFlow peephole LSTM.
+- 200 permutations and 10 repeats of 2-fold CV for prediction strength, instead of 1000 and 20.
+- Consensus by complete-linkage clustering of co-assignment, as in the VaDER package.
+
+The other deviations and the reasons are in [`docs/progress_report.md`](docs/progress_report.md) (5 November section).
+Choices the paper leaves open are in its section 5.
 
 ## ⚠️ Data rule
 PPMI data must never be committed, pushed, or uploaded anywhere (PPMI Data Use Agreement).
@@ -67,8 +100,5 @@ PPMI data must never be committed, pushed, or uploaded anywhere (PPMI Data Use A
 - Models trained on PPMI, and trajectories sampled from them, count as patient-level data: do not share them.
 
 ## Team
-| Member | Role |
-|---|---|
-| Vikram Mani | Data lead |
-| Meilin Scott| Modeling lead |
-| Maitreyee Karne | Evaluation lead |
+One student (Vikram Mani), working with Claude Code on code and synthetic data. Meilin Scott and Maitreyee Karne
+contributed earlier (the evaluation fixes merged from Maitreyee's branch) and are no longer on the project.
