@@ -10,6 +10,8 @@
     data["steps"]      patients left after each inclusion rule (counts only)
     data["audit"]      counts and missingness by month and sex (counts only)
     data["n_undated_visits"]  scheduled visits of included patients dropped for lacking a visit date
+    data["n_part3_ties"]      visits whose Part III exams still tie after every tie-break (row order decided)
+    data["n_duplicate_rows"]  duplicate (PATNO, EVENT_ID) rows removed outside Part III
     data["n_item_nan"]        per outcome: visit rows where an item was set to missing by a recode
                               or valid range (all patients in the download; counts only)
 
@@ -76,6 +78,8 @@ def parse_date(values):
 def years_between(later, earlier):
     """Years from `earlier` to `later` by month arithmetic (days are ignored: PPMI dates are MM/YYYY)."""
     later, earlier = pd.to_datetime(later), pd.to_datetime(earlier)
+    if len(later) == 0:
+        return pd.Series([], index=later.index, dtype=float)
     months = (later.dt.year - earlier.dt.year) * 12 + (later.dt.month - earlier.dt.month)
     return months / 12
 
@@ -100,13 +104,20 @@ def select_part3_exam(df):
         on |= (state == "ON").fillna(False)
     if treat is not None:
         off |= (treat == 0).fillna(False)
+    if C.PART3_PAGE_COL in df:      # blank (or absent) PDSTATE: the page name says ON/OFF
+        blank = pd.Series(True, index=df.index) if state is None else (state.isna() | (state == ""))
+        page = df[C.PART3_PAGE_COL].astype("string").str.strip().str.upper()
+        on |= (blank & page.isin([x.upper() for x in C.PART3_ON_PAGES])).fillna(False)
     rank = np.where(off, 0, np.where(on, 2, 1))
     no_total = df["NP3TOT"].isna() if "NP3TOT" in df else pd.Series(False, index=df.index)
     date = parse_date(df[C.DATE]).to_numpy() if C.DATE in df else np.full(len(df), np.datetime64("NaT"))
     work = df.assign(_rank=rank, _no_total=no_total.to_numpy(), _date=date)
     if treat is not None:
         work["_visit_treat"] = treat.groupby([df[C.ID], df[C.EVENT]]).transform("max")
-    out = work.sort_values([C.ID, C.EVENT, "_rank", "_no_total", "_date"], kind="stable")
+    keys = [C.ID, C.EVENT, "_rank", "_no_total", "_date"]
+    out = work.sort_values(keys, kind="stable")
+    same = out[keys].eq(out[keys].shift()) | (out[keys].isna() & out[keys].shift().isna())
+    n_ties = int(same.all(axis=1).groupby([out[C.ID], out[C.EVENT]]).any().sum())
     out = out.drop_duplicates([C.ID, C.EVENT], keep="first").copy()
     if treat is not None:
         out[C.PD_TREATMENT_COL] = out["_visit_treat"]
@@ -114,7 +125,19 @@ def select_part3_exam(df):
         keep_cols = [c for c in (C.ID, C.EVENT, C.DATE, C.PD_STATE_COL, C.PD_TREATMENT_COL) if c in out]
         measure = [c for c in out.columns if c not in keep_cols and not c.startswith("_")]
         out.loc[out["_rank"] == 2, measure] = np.nan
-    return out.drop(columns=[c for c in out.columns if c.startswith("_")])
+    out = out.drop(columns=[c for c in out.columns if c.startswith("_")])
+    out.attrs["n_part3_ties"] = n_ties
+    return out
+
+
+def keep_most_complete(df, item_cols):
+    """One row per (PATNO, EVENT_ID): the row with most non-missing items, then the earlier INFODT, then
+    the original order (stable)."""
+    n_items = df[item_cols].notna().sum(axis=1) if item_cols else pd.Series(0, index=df.index)
+    date = parse_date(df[C.DATE]).to_numpy() if C.DATE in df else np.full(len(df), np.datetime64("NaT"))
+    work = df.assign(_n=-n_items.to_numpy(), _date=date)
+    work = work.sort_values([C.ID, C.EVENT, "_n", "_date"], kind="stable")
+    return work.drop_duplicates([C.ID, C.EVENT], keep="first").drop(columns=["_n", "_date"])
 
 
 def build_visits(tables):
@@ -126,14 +149,23 @@ def build_visits(tables):
     needed.setdefault("updrs3", set()).update({C.HY_COL, C.PD_STATE_COL, C.PD_TREATMENT_COL})
 
     frames = []
+    n_ties = n_dups = 0
     for key, cols in needed.items():
         df = tables.get(key)
         if df is None:
             warnings.warn(f"table '{key}' not found; outcomes that need it will be missing")
             continue
         keep = [c for c in sorted(cols) if c in df.columns]
-        df = df[[C.ID, C.EVENT] + ([C.DATE] if C.DATE in df.columns else []) + keep].copy()
-        df = select_part3_exam(df) if key == "updrs3" else df.drop_duplicates([C.ID, C.EVENT], keep="last")
+        extra = [c for c in (C.PART3_PAGE_COL,) if key == "updrs3" and c in df.columns]
+        df = df[[C.ID, C.EVENT] + ([C.DATE] if C.DATE in df.columns else []) + keep + extra].copy()
+        if key == "updrs3":
+            df = select_part3_exam(df)
+            n_ties += df.attrs.get("n_part3_ties", 0)
+            df = df.drop(columns=extra)
+        else:
+            n_before = len(df)
+            df = keep_most_complete(df, keep)
+            n_dups += n_before - len(df)
         frames.append(df.set_index([C.ID, C.EVENT]).add_prefix(f"{key}:"))
     if not frames:
         raise ValueError("none of the visit tables were found")
@@ -177,6 +209,8 @@ def build_visits(tables):
     out["hy"] = out["hy"].mask(out["hy"] > 5)        # 101 etc. = unable to rate
     out = out.reset_index()
     out.attrs["n_item_nan"] = n_item_nan
+    out.attrs["n_part3_ties"] = n_ties
+    out.attrs["n_duplicate_rows"] = n_dups
     return out
 
 
@@ -213,16 +247,25 @@ def select_cohort(patients, visits, criteria=None):
     steps = []
     p = patients.copy()
 
+    def check_empty():
+        if len(p) == 0:
+            table = "\n".join(f"  {n:6d}  {label}" for label, n in steps)
+            err = ValueError(f"no patients left after the last rule:\n{table}")
+            err.steps = list(steps)
+            raise err
+
     def step(label, keep):
         nonlocal p
         p = p[keep.fillna(False).astype(bool) if isinstance(keep, pd.Series) else keep]
         steps.append((label, int(len(p))))
+        check_empty()
 
     steps.append(("participants in the download", int(len(p))))
     step("PD cohort", p["is_pd"])
     bl = visits[visits[C.EVENT] == "BL"].drop_duplicates(C.ID).set_index(C.ID)
     p = p[p[C.ID].isin(bl.index)].copy()
     steps.append(("has a baseline visit", int(len(p))))
+    check_empty()
     p["bl_date"] = p[C.ID].map(bl["visit_date"])
     p["hy_bl"] = p[C.ID].map(bl["hy"])
     p["pd_treatment_bl"] = p[C.ID].map(bl["pd_treatment"])
@@ -331,4 +374,5 @@ def load(data_dir, criteria=None):
     visits = grid_visits(visits_all, patients, criteria)
     return {"patients": patients, "visits": visits, "long": to_long(visits), "steps": steps,
             "audit": audit(patients, visits), "n_undated_visits": visits.attrs["n_undated_visits"],
-            "n_item_nan": n_item_nan}
+            "n_item_nan": n_item_nan, "n_part3_ties": raw.attrs.get("n_part3_ties", 0),
+            "n_duplicate_rows": raw.attrs.get("n_duplicate_rows", 0)}

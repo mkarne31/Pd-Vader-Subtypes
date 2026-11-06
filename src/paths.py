@@ -20,8 +20,31 @@ DEFAULT_DATA_DIR = "~/PPMI/data"
 DEFAULT_RESULTS_DIR = "~/PPMI/results"
 
 
+def _main_checkout_root(repo=None):
+    """Root of the main checkout when `repo` is a worktree (its .git is a file "gitdir: <main>/.git/
+    worktrees/<name>"); None if .git is a directory or unreadable."""
+    try:
+        text = ((repo or REPO_ROOT) / ".git").read_text().strip()
+        if text.startswith("gitdir:"):
+            gitdir = Path(text[len("gitdir:"):].strip())
+            if gitdir.parent.name == "worktrees":
+                return gitdir.parent.parent.parent.resolve()      # <main>/.git/worktrees/<name> -> <main>
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def repo_roots():
+    """The current checkout plus, inside a worktree, the main checkout."""
+    roots = {REPO_ROOT}
+    main = _main_checkout_root()
+    if main is not None:
+        roots.add(main)
+    return roots
+
+
 def _inside_repo(p):
-    return p == REPO_ROOT or REPO_ROOT in p.parents
+    return any(p == r or r in p.parents for r in repo_roots())
 
 
 def outside_repo(path, what="folder"):

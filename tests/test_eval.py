@@ -140,6 +140,30 @@ def test_select_k_ignores_collapsed_judge():
     assert out["best_k"] is None
 
 
+def test_select_k_collapsed_test_model_is_a_failed_split():
+    """Test and judge are treated alike: a model with fewer than k clusters fails the split."""
+    X = np.zeros((40, 3, 2)); M = np.ones_like(X)
+    calls = {"n": 0}
+
+    def fit_predict(Xa, Ma, k, seed):
+        calls["n"] += 1
+        collapsed = calls["n"] % 2 == 1          # the "a" model collapses, the "b" model is fine
+        return lambda Xb, Mb: (np.zeros(len(Xb), int) if collapsed else np.arange(len(Xb)) % k)
+
+    row = select_k(X, M, fit_predict, ks=(2,), n_repeats=2, n_null=10)["table"][0]
+    assert row["n_failed_splits"] == 4           # every split involves the collapsed model
+
+
+def test_select_k_nan_ps_gives_p_one():
+    X = np.zeros((8, 1, 1)); M = np.ones_like(X)
+
+    def fit_predict(Xa, Ma, k, seed):
+        return lambda Xb, Mb: np.arange(len(Xb))   # all singleton clusters, but >= k of them
+
+    row = select_k(X, M, fit_predict, ks=(2,), n_repeats=1, n_null=10)["table"][0]
+    assert np.isnan(row["ps_mean"]) and row["p_value"] == 1.0
+
+
 def test_consensus_returns_exactly_k_groups_on_ties():
     """Bug 9: identical runs with 2 groups, asked for 3, must still give 3 groups."""
     runs = [np.array([0, 0, 0, 1, 1, 1])] * 5

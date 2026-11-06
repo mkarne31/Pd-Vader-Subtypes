@@ -20,7 +20,7 @@ All & & Literature review; midterm and final reports \\
 \toprule
 \textbf{Week} & \textbf{Milestone} \\
 \midrule
-1 & All members obtain PPMI access; VaDER implementation tested on simulated data; evaluation metrics and margin defined; simulation of detectable by-sex gaps \\
+1 & Obtain PPMI access; VaDER implementation tested on simulated data; evaluation metrics and margin defined; simulation of detectable by-sex gaps \\
 2 & Clinical tables merged into a patient $\times$ visit $\times$ feature array; cohort audit table \\
 3 & LTJMM fit on the full cohort; VaDER on LTJMM outputs ($K = 2$--$5$); GMM baseline; biomarker tables extracted \\
 4 & Reproduction of~\cite{hahnel2024}; stability pipeline running \\
@@ -43,11 +43,11 @@ All & & Literature review; midterm and final reports \\
 
 \subsection{Risks and Mitigations}
 \begin{itemize}
-  \item \textbf{Data access delays.} All members apply in week 1; code is developed on simulated data with the same format while access is pending.
+  \item \textbf{Data access delays.} The investigator applies in week 1; code is developed on simulated data with the same format while access is pending.
   \item \textbf{Small female subgroup.} Models are trained on the full cohort and evaluated by sex rather than trained separately; all by-sex results carry bootstrap confidence intervals, equal reliability is judged against the pre-set $\pm 0.10$ margin, and an inconclusive result is reported as such.
   \item \textbf{LTJMM run time.} Each LTJMM fit uses MCMC. We time one fit early; if six fits are too slow, we reduce the number of iterations and report the change.
   \item \textbf{Legacy VaDER code.} We re-implement in PyTorch rather than depend on outdated TensorFlow versions.
   \item \textbf{Biomarker coverage.} If some biomarkers are sparse, we restrict the analysis to those with adequate coverage and report missingness.
   \item \textbf{Team size.} The project is carried by one member. Scope is trimmed to the minimum deliverable first (reproduction, by-sex evaluation, biomarkers); stretch goals are dropped before the minimum deliverable is.
-  \item \textbf{Data use.} PPMI data stays on approved members' machines and is not shared beyond the named investigators or uploaded to third-party services, per the PPMI Data Use Agreement.
+  \item \textbf{Data use.} PPMI data stays on the investigator's own machine and is not shared or uploaded to third-party services, per the PPMI Data Use Agreement.
 \end{itemize}

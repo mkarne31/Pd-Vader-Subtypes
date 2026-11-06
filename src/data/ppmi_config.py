@@ -53,6 +53,10 @@ DX_DATE_COL = "PDDXDT"               # PD_Diagnosis_History
 HY_COL = "NHY"                       # Hoehn & Yahr, in the Part III table
 PD_STATE_COL = "PDSTATE"             # "OFF" / "ON" / blank
 PD_TREATMENT_COL = "PDTRTMNT"        # 1 = on PD medication at this exam
+# VERIFY: in PPMI the post-dose / ON Part III exam is on page NUPDRS3A and the pre-dose / OFF exam on
+# NUPDRS3 (recalled from memory). Used only when PDSTATE is blank, to tell the two exams of a visit apart.
+PART3_PAGE_COL = "PAG_NAME"
+PART3_ON_PAGES = ["NUPDRS3A"]
 # Our medication rule: prefer the OFF (or untreated) Part III exam at each visit. If a visit only
 # has an ON exam, Part III and PIGD are treated as missing for that visit.
 DROP_ON_ONLY_PART3 = True

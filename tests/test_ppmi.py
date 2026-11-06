@@ -195,6 +195,65 @@ def test_two_year_edge_of_diagnosis_rule(tmp_path):
     assert data["patients"].loc[9, "years_dx_to_bl"] == 2.0
 
 
+def test_years_between_is_month_arithmetic():
+    # 24 months spanning a leap day: days/365.25 would give 2.0014
+    assert ppmi.years_between(pd.Series([pd.Timestamp("2010-01-01")]),
+                              pd.Series([pd.Timestamp("2008-01-01")])).iloc[0] == 2.0
+    assert len(ppmi.years_between(pd.Series([], dtype="datetime64[ns]"), pd.Series([], dtype="datetime64[ns]"))) == 0
+
+
+def test_diagnosis_one_month_after_baseline_is_kept_two_are_not(tmp_path):
+    # baseline 06/2011: lower bound is -1/12 year
+    write_ppmi(tmp_path, {1: {"sex": 0}, 11: {"sex": 0, "dx": "07/2011"}, 12: {"sex": 0, "dx": "08/2011"}})
+    assert sorted(ppmi.load(tmp_path)["patients"].index) == [1, 11]
+
+
+def test_empty_cohort_raises_with_steps(tmp_path, monkeypatch):
+    write_ppmi(tmp_path, {1: {"sex": 0}, 2: {"sex": 1}})
+    monkeypatch.setattr(C, "COHORT_VALUE", "PD")
+    with pytest.raises(ValueError, match="no patients left") as e:
+        ppmi.load(tmp_path)
+    assert e.value.steps[0] == ("participants in the download", 2) and e.value.steps[-1][1] == 0
+    assert "PD cohort" in str(e.value)
+
+
+def test_check_data_prints_steps_for_empty_cohort(tmp_path, capsys, monkeypatch):
+    from src.data import check_data
+    write_ppmi(tmp_path, {1: {"sex": 0}, 2: {"sex": 1}})
+    monkeypatch.setattr(C, "COHORT_VALUE", "PD")
+    monkeypatch.setattr(check_data, "configured_columns", lambda: {})   # made-up files lack some SCAU columns
+    monkeypatch.setattr("sys.argv", ["check_data", "--data-dir", str(tmp_path)])
+    with pytest.raises(SystemExit) as e:
+        check_data.main()
+    assert e.value.code == 1
+    out = capsys.readouterr().out
+    assert "PD cohort" in out and "COHORT_VALUE" in out
+
+
+def test_blank_pdstate_uses_page_name_and_counts_ties():
+    def row(patno, tot, page):
+        return {"PATNO": patno, "EVENT_ID": "BL", "INFODT": "06/2011", "NP3TOT": tot, "PDSTATE": None,
+                "PDTRTMNT": None, "PAG_NAME": page}
+    rows = pd.DataFrame([row(1, 10, "NUPDRS3A"), row(1, 30, "NUPDRS3"),   # ON exam (lower total) listed first
+                         row(2, 5, "NUPDRS3"), row(2, 6, "NUPDRS3")])      # genuine tie
+    for df in (rows, rows.iloc[[1, 0, 2, 3]]):
+        out = ppmi.select_part3_exam(df)
+        assert out.set_index("PATNO").loc[1, "NP3TOT"] == 30
+        assert out.attrs["n_part3_ties"] == 1
+    assert len(ppmi.select_part3_exam(rows.drop(columns="PAG_NAME"))) == 2     # column is optional
+
+
+def test_duplicate_row_with_missing_item_does_not_win(tmp_path):
+    def patch(rows):
+        rows["p2"].extend(dict(r, NP2PTOT=None) for r in list(rows["p2"])
+                          if r["PATNO"] == 1 and r["EVENT_ID"] == "BL")
+    write_ppmi(tmp_path, {1: {"sex": 0}, 2: {"sex": 1}}, patch=patch)
+    data = ppmi.load(tmp_path)
+    assert data["n_duplicate_rows"] == 1 and "n_part3_ties" in data
+    v = data["visits"]
+    assert v.loc[(v["PATNO"] == 1) & (v["EVENT_ID"] == "BL"), "updrs2"].iloc[0] == 6
+
+
 def test_undated_visits_are_dropped_and_counted(tmp_path):
     def patch(rows):
         for key in rows:

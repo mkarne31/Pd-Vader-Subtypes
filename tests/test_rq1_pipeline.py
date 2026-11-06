@@ -74,7 +74,12 @@ def test_end_to_end_quick_and_ltjmm_cache(tmp_path):
     assert n > 0 and sum(summary["subtype_counts"].values()) == n
     assert isinstance(summary["prediction"]["baseline"]["logistic"]["auc_mean"], float)
     assert isinstance(summary["prediction"]["followup"]["logistic"]["auc_mean"], float)
-    assert len(summary["comparison"]) == 9
+    assert len(summary["comparison"]) == 10
+    assert summary["comparison"][-1]["metric"] == "n_outcomes_fast_faster"
+    traj = summary["subtype_trajectories"]
+    assert traj["n_outcomes"] == len(traj["per_outcome"]) and 0 <= traj["n_outcomes_fast_faster"] <= traj["n_outcomes"]
+    assert (out / "subtype_trajectories.csv").exists()
+    assert "auc_pooled" in summary["prediction"]["baseline"]["logistic"]
     assert summary["ltjmm"]["cache_status"].startswith("refit")
     assert len(pd.read_csv(out / "subtypes.csv")) == n
     for f in ("trajectories.png", "prediction_strength.csv", "ltjmm.npz", "cohort_audit.csv", "run.log"):
@@ -93,3 +98,45 @@ def test_end_to_end_quick_and_ltjmm_cache(tmp_path):
     assert rq1.load_cached_ltjmm(out / "ltjmm.npz", True, d["long"], d["patients"], mcmc)[1] == "refit: --refit-ltjmm"
     other = rq1.load_cached_ltjmm(out / "ltjmm.npz", False, d["long"], d["patients"], {**mcmc, "thin": 5})
     assert other[0] is None and "thin" in other[1]
+    other = rq1.load_cached_ltjmm(out / "ltjmm.npz", False, d["long"], d["patients"], mcmc, seed=99)
+    assert other[0] is None and "seed differs" in other[1]
+
+    # forced K reuses the data and the cached LTJMM fit (no new Stan run)
+    s3 = rq1.main(argv + ["--k", "2"])
+    assert s3["k"] == 2 and s3["prediction_strength"] is None
+    assert s3["ltjmm"]["cache_status"] == "loaded"
+    assert s3["subtype_trajectories"]["n_outcomes"] == 7
+
+
+def test_k_below_two_is_rejected():
+    import pytest
+    with pytest.raises(SystemExit):
+        rq1.build_parser().parse_args(["--k", "1"])
+
+
+def test_one_failed_vader_fit_counts_as_failed_splits(monkeypatch):
+    """Review fix: a fit that raises must count as failed splits (2), not shrink the cluster count."""
+    rng = np.random.default_rng(0)
+    n, T, D = 60, 3, 4
+    fast = rng.random(n) < 0.4
+    X = np.where(fast, 3.0, 0.0)[:, None, None] * np.arange(T)[None, :, None] + rng.normal(0, 0.1, (n, T, D))
+    M = np.ones_like(X)
+    cfg = {**rq1.QUICK, "ks": (2,), "ps_repeats": 3, "ps_null": 20, "n_runs": 2,
+           "vader": dict(epochs=2, pretrain_epochs=1, early_stopping=(0.03, 8))}
+    calls = {"n": 0}
+
+    def fake_fit(Xa, Ma, n_clusters, seed, **kw):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise RuntimeError("boom")
+        return (Xa[:, -1, 0].mean(), n_clusters)
+
+    def fake_predict(model, Xb, Mb):
+        return ((Xb[:, -1, 0] > 1.5).astype(int),)
+
+    monkeypatch.setattr(rq1.vader, "fit", fake_fit)
+    monkeypatch.setattr(rq1.vader, "predict", fake_predict)
+    sub = rq1.run_subtyping(X, M, cfg, seed=1, log=lambda *_: None)
+    row = sub["prediction_strength"]["table"][0]
+    assert row["n_failed_splits"] == 2 and row["n_splits_total"] == 6
+    assert sub["prediction_strength"]["best_k"] == 2 and not sub["fallback_to_k2"]

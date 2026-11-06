@@ -141,7 +141,7 @@ def _cmdstan_available():
 def test_fit_recovers_slopes(tmp_path):
     """Integration test: simulate from the LTJMM itself and check that slopes per YEAR are recovered."""
     rng = np.random.default_rng(0)
-    n, outs = 60, ltjmm.OUTCOMES[:3]
+    n, outs = 60, ["updrs1", "updrs2", "updrs3"]
     true_slope = {"updrs1": 0.02, "updrs2": 0.03, "updrs3": 0.04}
     rows = []
     for p in range(n):
@@ -159,3 +159,37 @@ def test_fit_recovers_slopes(tmp_path):
     assert res.diagnostics["elapsed_minutes"] > 0 and "n_divergent" in res.diagnostics
     X, M, sd = ltjmm.latent_time_scores(res)
     assert X.shape == (n, 3, 3) and np.allclose(X[:, 0, :], 0)
+
+
+def test_outcome_order_is_hahnels_alphabetical():
+    assert ltjmm.OUTCOMES == sorted(ltjmm.OUTCOMES)
+    assert ltjmm.OUTCOMES[-1] == "updrs4"
+
+
+def test_hash_changes_with_range_inversion_and_row_order_does_not(monkeypatch):
+    long, patients = make_long()
+    base = ltjmm.build_stan_input(long, patients).data_hash
+    shuffled = long.sample(frac=1, random_state=3)
+    assert ltjmm.build_stan_input(shuffled, patients).data_hash == base
+    monkeypatch.setitem(ltjmm.THEORETICAL_RANGE, "pigd", (0, 5))
+    assert ltjmm.build_stan_input(long, patients).data_hash != base
+    monkeypatch.setitem(ltjmm.THEORETICAL_RANGE, "pigd", (0, 4))
+    assert ltjmm.build_stan_input(long, patients).data_hash == base
+    monkeypatch.setattr(ltjmm, "INVERTED", {"moca", "scopa"})
+    assert ltjmm.build_stan_input(long, patients).data_hash != base
+
+
+def test_latent_times_must_increase():
+    with pytest.raises(ValueError, match="strictly increasing"):
+        ltjmm.latent_time_scores(_hand_result(), latent_times=(0.0, -10.0, 10.0))
+    with pytest.raises(ValueError, match="strictly increasing"):
+        ltjmm.latent_time_scores(_hand_result(), latent_times=(0.0, 0.0))
+
+
+def test_fit_refuses_output_inside_repo():
+    long, patients = make_long()
+    pytest.importorskip("cmdstanpy")
+    with pytest.raises(SystemExit, match="inside the repo"):
+        ltjmm.fit(long, patients, output_dir=ltjmm.REPO_ROOT / "results" / "stan")
+    with pytest.raises(SystemExit, match="inside the repo"):
+        ltjmm.fit(long, patients, build_dir=ltjmm.REPO_ROOT / "somewhere")

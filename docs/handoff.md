@@ -21,7 +21,7 @@ The project is now one student (Vikram) working with Claude Code. Meilin and Mai
 - **Data and results live outside the repo**, in `$PPMI_DATA_DIR` and `$PPMI_RESULTS_DIR` (default `~/PPMI/data` and
   `~/PPMI/results`). The scripts refuse folders inside the repo (`src/paths.py`).
 - **Patient-level outputs count as PPMI data:** never commit them, share them, or show them to an AI tool. These are
-  `subtypes.csv`, `ltjmm.npz`, trained model weights, and trajectories sampled from a model trained on PPMI.
+  `subtypes.csv`, `ltjmm.npz`, `stan_csv/` (Stan's raw draws), trained model weights, and trajectories sampled from a model trained on PPMI.
 - **No Colab or other cloud services for PPMI data.** Bridges-2 is fine with private folder permissions (section 5).
 - **Write down the date you download the data.** Any write-up must state the data version.
 - **Open question for the instructor:** may summary numbers (counts, %, AUC) be pasted into an AI tool? Until we hear back,
@@ -33,7 +33,7 @@ git checkout lightweight-hahnel                       # or merge it into main fi
 python -m venv .venv && source .venv/bin/activate     # we use Python 3.13
 pip install -r requirements.txt
 bash scripts/setup_cmdstan.sh                         # once, ~10 min (CmdStan for LTJMM)
-python -m pytest                                      # all should pass (the LTJMM fit test needs CmdStan)
+python -m pytest                                      # all tests should pass (about 2-3 minutes; the LTJMM fit test needs CmdStan)
 ```
 Once you have your own PPMI download, run these in a plain terminal:
 ```bash
@@ -112,6 +112,7 @@ outcome order from the LTJMM result.
 - code 101 ("unable to rate") on the PIGD items
 - valid ranges of the items
 - event IDs V01-V17 and their months
+- the page name column PAG_NAME (NUPDRS3A = ON exam), used to break Part III ties
 
 **Their code.** `SCAI-BIO/PD-progression-types`. Check its LICENSE before reusing anything: a first read says
 CC BY-NC-ND 4.0, so read it, but write our own version.
@@ -123,12 +124,14 @@ Write these down, and change them if you disagree, **before** you see any result
 |---|---|
 | K | K = 2, chosen by prediction strength |
 | Fast fraction | between 10% and 30% (Hähnel: 74 of 409 = 18%) |
-| Direction | the fast subtype declines faster on at least 5 of the 7 outcomes |
+| Direction | the fast subtype declines faster on at least 5 of the 7 outcomes (`n_outcomes_fast_faster` in the comparison block; Hähnel: 7) |
 | Sex | men over-represented in the fast subtype (direction only; Hähnel: 73.0% vs 65.4%) |
-| Baseline AUC | within 0.08 of 0.68 |
-| Follow-up AUC | within 0.08 of 0.79 (baseline + 1 follow-up visit) |
+| Baseline AUC | within 0.08 of 0.68 (read `auc_mean` in the comparison block) |
+| Follow-up AUC | within 0.08 of 0.79 (baseline + 1 follow-up visit; read `auc_mean`) |
 
 Anything outside is reported as "not reproduced", with the number. It is not reported as "failed to run".
+
+The by-sex AUCs (women, men) are pooled out-of-fold AUCs. Compare them with `auc_pooled`, not `auc_mean`. `summary.json` also has `subtype_trajectories` (mean progression score at +10 years per subtype and outcome, fast minus slow, and `n_outcomes_fast_faster`), and the same table is written to `subtype_trajectories.csv`.
 
 ## 8. Runbook: RQ1 in one day
 All data commands in a plain terminal (not Claude Code).
@@ -136,11 +139,21 @@ All data commands in a plain terminal (not Claude Code).
    `bash scripts/setup_cmdstan.sh`, `python -m pytest`.
 2. **Set the env vars** `PPMI_DATA_DIR` and `PPMI_RESULTS_DIR` (outside the repo). Write down the download date.
 3. **Check the data.** `python -m src.data.check_data`. Fix names in `src/data/ppmi_config.py` until all files and
-   columns are found and the cohort is near 409. Check these in the PPMI data dictionary: file and column names,
-   SCOPA-AUT code 9 recoding, code 101 on the PIGD items, item valid ranges, event IDs V01-V17 and their months.
+   columns are found and the cohort is near 409. Also read `n_part3_ties` and `n_duplicate_rows` in its output. If the PD
+   cohort count is 0, the COHORT_DEFINITION text differs (e.g. curly apostrophe) - fix COHORT_VALUE. The tool then
+   prints the per-rule counts and a hint. Check these in the PPMI data dictionary (VERIFY checklist):
+   - File name patterns.
+   - Column names: PATNO, EVENT_ID, INFODT, COHORT_DEFINITION, SEX, BIRTHDT, PDDXDT, NHY, PDSTATE, PDTRTMNT, PAG_NAME,
+     NP1RTOT, NP1PTOT, NP2PTOT, NP3TOT, NP4TOT, NP2WALK, NP2FREZ, NP3GAIT, NP3FRZGT, NP3PSTBL, MCATOT, SCAU1-SCAU25.
+   - Codes: SCOPA-AUT 9 on SCAU8-13 = catheter, recoded to 3, and missing elsewhere; 101 = unable to rate on the
+     UPDRS items (becomes missing). PAG_NAME: NUPDRS3A = ON exam.
+   - Event IDs V01-V17 and their months since baseline.
+   - SEX coding (0 = female in current PPMI).
 4. **Crash check.** `python -m src.pipelines.rq1_reproduce --quick` (~15 min).
 5. **Full run.** `python -m src.pipelines.rq1_reproduce` (~7.5 h, start it in the morning or overnight). If time is
-   short, use `--ltjmm light` (~1.5 h) and look at the R-hat line in the output.
+   short, use `--ltjmm light` (~1.5 h) and look at the R-hat lines in the output (`rhat_max_population`, `rhat_max_all`).
+   R-hat covers all parameters, including the per-patient time shifts, intercepts and slopes; `rhat_ok` uses the maximum
+   over all. Stan's raw draws go to `$PPMI_RESULTS_DIR/<run>/stan_csv/` (patient level: never share).
 6. **Read** the `"comparison"` block at the end of `$PPMI_RESULTS_DIR/rq1/summary.json` (or `rq1_light`) against the
    criteria in section 7.
 7. **Write up.** Counts and metrics only, the data version, and the list of deviations from section 6.

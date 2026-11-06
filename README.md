@@ -26,7 +26,7 @@ PPMI data and all results live **outside** the repo (see the data rule below).
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 bash scripts/setup_cmdstan.sh      # one time, ~10 min: CmdStan for the LTJMM step
-python -m pytest                   # all tests should pass (the LTJMM fit test runs once CmdStan is installed)
+python -m pytest                   # all tests should pass (about 2-3 minutes; the LTJMM fit test runs once CmdStan is installed)
 ```
 
 ## Running RQ1 (reproduce Hahnel et al. 2024) once the PPMI data is in
@@ -58,13 +58,15 @@ Run these in your own terminal, never through Claude Code or another AI tool (se
    - `--ltjmm light`: 4 chains x 5,000 iterations, about 1.5 h. The R-hat < 1.05 check in the output says whether
      it was enough.
    - `--search N`: small random hyperparameter search (N settings per K over Hahnel's grid, about 2 s per fit)
-     instead of the published settings. `--rf`: also fit a random forest. `--k K`: fix K instead of choosing it.
-   - `--refit-ltjmm`: ignore the cached LTJMM fit. The cache (`ltjmm.npz`) is reused only if the data fingerprint and
-     the MCMC settings match.
+     instead of the published settings. `--rf`: also fit a random forest. `--k K`: fix K instead of choosing it (K must be at least 2).
+   - `--refit-ltjmm`: ignore the cached LTJMM fit. The cache (`ltjmm.npz`) is reused only if the data fingerprint
+     (a hash of the Stan input arrays, the outcomes and the Stan file text) matches and the pipeline finds the same MCMC
+     settings (chains, warm-up, sampling, thinning) and seed.
 4. Outputs in the results folder: `summary.json` (counts and metrics only), `subtypes.csv` (patient level: never
    commit or share), `cohort_audit.csv`, `prediction_strength.csv`, `vader_trials.csv` (with `--search`),
-   `trajectories.png`, `ltjmm.npz` (patient level), `run.log`.
-5. Read the `"comparison"` block at the end of `summary.json`. Targets from Hahnel et al.:
+   `subtype_trajectories.csv` (mean progression score at +10 years per subtype and outcome), `trajectories.png`,
+   `ltjmm.npz` (patient level), `stan_csv/` (Stan's raw draws, patient level: never share), `run.log`.
+5. Read the `"comparison"` block at the end of `summary.json` (it includes `n_outcomes_fast_faster`, Hahnel: 7). Targets from Hahnel et al.:
 
    | | Hahnel et al. |
    |---|---|

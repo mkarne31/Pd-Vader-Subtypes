@@ -41,3 +41,22 @@ def test_missing_data_folder_is_a_clear_error(tmp_path, monkeypatch):
     monkeypatch.setenv("PPMI_DATA_DIR", str(tmp_path / "does_not_exist"))
     with pytest.raises(SystemExit, match="does not exist"):
         paths.data_dir()
+
+
+def test_main_checkout_is_refused_from_a_worktree(tmp_path, monkeypatch):
+    main = tmp_path / "main"
+    wt = main / ".claude" / "worktrees" / "feat"
+    (main / ".git" / "worktrees" / "feat").mkdir(parents=True)
+    wt.mkdir(parents=True)
+    (wt / ".git").write_text(f"gitdir: {main}/.git/worktrees/feat\n")
+    assert paths._main_checkout_root(wt) == main.resolve()
+    assert paths._main_checkout_root(main) is None              # .git is a directory
+    assert paths._main_checkout_root(tmp_path / "nowhere") is None
+    other = tmp_path / "other_root"
+    other.mkdir()
+    monkeypatch.setattr(paths, "REPO_ROOT", other.resolve())    # pretend the code runs from `other`
+    monkeypatch.setattr(paths, "_main_checkout_root", lambda repo=None: main.resolve())
+    for inside in [main / "results", main / "data" / "x", other / "results"]:
+        with pytest.raises(SystemExit, match="inside the repo"):
+            paths.outside_repo(inside)
+    assert paths.outside_repo(tmp_path / "elsewhere") == (tmp_path / "elsewhere").resolve()

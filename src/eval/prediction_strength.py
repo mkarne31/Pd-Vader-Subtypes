@@ -13,10 +13,12 @@ Null ("random subtyping of the same data", Hahnel et al.): the judge's assignmen
 permuted, which keeps the cluster sizes but destroys any structure. We choose the smallest K whose
 mean PS beats the null with p < alpha (one-sided permutation p-value).
 
-A split "fails" when either model cannot be fit, or when the judging model uses fewer than K
-clusters on the test fold. A collapsed judge puts everyone together, which would score a perfect PS
-of 1.0, so failed splits are dropped (NaN) instead of counted. A K is only eligible if at least half
-of its 2 * n_repeats splits succeed.
+A split "fails" when either model cannot be fit (fit_predict raises), or when EITHER model (the
+test model or the judge) uses fewer than K clusters on the test fold. Both roles are treated the same:
+a collapsed judge puts everyone together and would score a perfect PS of 1.0, and a collapsed test
+model is not really K subtypes. Failed splits are dropped (NaN) instead of scored. A K is only eligible
+if at least half of its 2 * n_repeats splits succeed (the same rule for every cause of failure).
+fit_predict should let fit errors propagate; they are then counted here as failed splits.
 """
 import numpy as np
 
@@ -61,7 +63,7 @@ def select_k(X, M, fit_predict, ks=(2, 3, 4, 5), n_repeats=10, n_null=200, alpha
             try:
                 pred = {"a": fit_predict(X[a], M[a], k, seed_r),
                         "b": fit_predict(X[b], M[b], k, seed_r + 500)}
-            except Exception:
+            except Exception:                    # a failed fit: both directions of this repeat fail
                 pred = None
             # direction (i): cluster B with B's model, judge with A's; (ii): the reverse
             for d, (test_idx, test_key, judge_key) in enumerate(((b, "b", "a"), (a, "a", "b"))):
@@ -71,8 +73,9 @@ def select_k(X, M, fit_predict, ks=(2, 3, 4, 5), n_repeats=10, n_null=200, alpha
                     judged = np.asarray(pred[judge_key](X[test_idx], M[test_idx]))
                 except Exception:
                     test_labels = judged = None
-                if judged is None or len(np.unique(judged)) < k:
-                    # failed fit or collapsed judge: would otherwise score a perfect 1.0 (bug 7)
+                if (judged is None or len(np.unique(judged)) < k
+                        or len(np.unique(test_labels)) < k):
+                    # failed fit, collapsed judge (would score a perfect 1.0, bug 7) or collapsed test model
                     n_failed += 1
                     obs.append(np.nan)
                     continue
@@ -88,14 +91,13 @@ def select_k(X, M, fit_predict, ks=(2, 3, 4, 5), n_repeats=10, n_null=200, alpha
             null_means = np.nanmean(null, axis=0)
             ps_mean, ps_sd = np.nanmean(obs), np.nanstd(obs)
             null_mean = np.nanmean(null_means)
-            p = (1 + np.sum(null_means >= ps_mean)) / (1 + n_null)
+            # all test clusters singletons -> every PS is NaN -> nothing to test
+            p = 1.0 if np.isnan(ps_mean) else (1 + np.sum(null_means >= ps_mean)) / (1 + n_null)
         table.append({"k": int(k), "ps_mean": float(ps_mean), "ps_sd": float(ps_sd),
                       "null_mean": float(null_mean), "p_value": float(p),
                       "clusters_used_mean": float(np.mean(used)) if used else 0.0,
                       "n_failed_splits": int(n_failed), "n_splits_total": int(n_total)})
-    # a K whose models leave clusters empty is not really K subtypes, so it cannot be chosen;
-    # neither can a K where most splits failed
+    # a K where most splits failed (including collapsed models) cannot be chosen
     significant = [r["k"] for r in table
-                   if r["p_value"] < alpha and r["clusters_used_mean"] == r["k"]
-                   and r["n_failed_splits"] <= n_total / 2]
+                   if r["p_value"] < alpha and r["n_failed_splits"] <= n_total / 2]
     return {"best_k": min(significant) if significant else None, "table": table}

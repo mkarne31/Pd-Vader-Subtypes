@@ -25,10 +25,15 @@ import time
 import numpy as np
 import pandas as pd
 
+from src.paths import outside_repo
+
 STAN_FILE = Path(__file__).with_name("ltjmm_mvnorm_ranef.stan")
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-OUTCOMES = ["updrs1", "updrs2", "updrs3", "updrs4", "pigd", "moca", "scopa"]
+# Stan outcome order = Hahnel's. The ltjmm R package numbers outcomes alphabetically (as.factor), and the
+# model's sum-to-zero-constrained intercept is the last outcome, which is therefore UPDRS IV in their fit
+# (SCOPA with our former order). THEORETICAL_RANGE / INVERTED are keyed by name, so nothing else depends on it.
+OUTCOMES = ["moca", "pigd", "scopa", "updrs1", "updrs2", "updrs3", "updrs4"]
 THEORETICAL_RANGE = {
     "updrs1": (0, 52), "updrs2": (0, 52), "updrs3": (0, 132), "updrs4": (0, 24),
     "pigd": (0, 4), "moca": (0, 30), "scopa": (0, 69),
@@ -61,18 +66,20 @@ class StanInput:
     covariates: list = field(default_factory=lambda: ["intercept", "age_dx", "female"])
 
 
-def _data_hash(long, pat, outcomes):
-    """sha1 of the LTJMM input: sorted long table (years to 4 decimals, value to 6) plus covariates."""
-    t = long[["PATNO", "outcome", "years_since_dx", "value"]].copy()
-    t["years_since_dx"] = t["years_since_dx"].astype(float).round(4)
-    t["value"] = t["value"].astype(float).round(6)
-    t = t.sort_values(["PATNO", "outcome", "years_since_dx"], kind="mergesort")
-    c = pd.DataFrame({"PATNO": pat.index, "age_dx": pat["age_dx"].astype(float).round(6).to_numpy(),
-                      "female": pat["female"].astype(float).to_numpy()}).sort_values("PATNO")
+def _data_hash(data, outcomes, subjects):
+    """sha1 over the actual Stan input (so a change of THEORETICAL_RANGE / INVERTED / TIME_SCALE changes it),
+    the outcome list and the Stan program. Arrays are rounded and in subject-sorted order. No seed."""
+    order = np.lexsort((np.round(data["y"], 6), np.round(data["obs_time"], 6), data["outcome"], data["subject"]))
     h = hashlib.sha1()
     h.update(("|".join(outcomes) + "\n").encode())
-    h.update(t.to_csv(index=False).encode())
-    h.update(c.to_csv(index=False).encode())
+    h.update(np.asarray(subjects, dtype=np.int64).tobytes())
+    for name, dec in (("subject", None), ("outcome", None), ("obs_time", 6), ("y", 6)):
+        a = np.asarray(data[name])[order]
+        a = a.astype(np.int64) if dec is None else np.round(a.astype(float), dec) + 0.0
+        h.update(name.encode() + a.tobytes())
+    X = np.round(np.asarray(data["X"], dtype=float)[order], 6) + 0.0
+    h.update(b"X" + X.tobytes())
+    h.update(STAN_FILE.read_text().encode())
     return h.hexdigest()
 
 
@@ -114,7 +121,7 @@ def build_stan_input(long, patients, outcomes=OUTCOMES):
         "subject": long["PATNO"].map(sub_index).to_numpy(dtype=int),
     }
     return StanInput(data, subjects, list(outcomes), cov.to_numpy(),
-                     data_hash=_data_hash(long, pat, list(outcomes)))
+                     data_hash=_data_hash(data, list(outcomes), subjects))
 
 
 @dataclass
@@ -180,20 +187,28 @@ def fit(long, patients, outcomes=None, chains=4, iter_warmup=12500, iter_samplin
 
     t0 = time.time()
     inp = build_stan_input(long, patients, outcomes or OUTCOMES)
-    build_dir = Path(build_dir or REPO_ROOT / "build" / "stan")   # compiled model only, no data
+    default_build = REPO_ROOT / "build" / "stan"
+    if output_dir is not None:          # per-patient draws: must not land in the repo
+        output_dir = outside_repo(output_dir, "Stan output folder")
+    if build_dir is not None and Path(build_dir).absolute() != default_build:
+        outside_repo(build_dir, "Stan build folder")
+    build_dir = Path(build_dir or default_build)                  # compiled model only, no data
     build_dir.mkdir(parents=True, exist_ok=True)
     stan_copy = build_dir / STAN_FILE.name
     if not stan_copy.exists() or stan_copy.read_text() != STAN_FILE.read_text():
         shutil.copy(STAN_FILE, stan_copy)
     model = cmdstanpy.CmdStanModel(stan_file=str(stan_copy))
     run = model.sample(data=inp.data, chains=chains, parallel_chains=chains, iter_warmup=iter_warmup,
-                       iter_sampling=iter_sampling, thin=thin, seed=seed, output_dir=output_dir,
+                       iter_sampling=iter_sampling, thin=thin, seed=seed, output_dir=str(output_dir) if output_dir is not None else None,
                        show_progress=show_progress)
 
     summ = run.summary()
     key = summ.index.str.match(r"^(beta|gamma|sigma_y|sigma_delta|sigma_diag)(\[|$)")
     rhat_col = next(c for c in summ.columns if c.lower().replace("_", "") == "rhat")
     rhat_max = float(summ.loc[key, rhat_col].max())
+    every = summ.index.str.match(r"^(beta|gamma|sigma_\w+|delta|alpha0|alpha1)(\[|$)")
+    finite = summ.loc[every, rhat_col].replace([np.inf, -np.inf], np.nan).dropna()
+    rhat_all = float(finite.max()) if len(finite) else float("nan")
     slope, level, delta = summarize_draws(
         run.stan_variable("beta"), run.stan_variable("gamma"), run.stan_variable("delta"),
         run.stan_variable("alpha0"), run.stan_variable("alpha1"), inp.X_sub, inp.time_scale)
@@ -201,13 +216,20 @@ def fit(long, patients, outcomes=None, chains=4, iter_warmup=12500, iter_samplin
         divergent = int(np.sum(run.divergences))
     except Exception:
         divergent = None
-    diagnostics = {"rhat_max_population": rhat_max, "rhat_ok": rhat_max < rhat_threshold,
+    diagnostics = {"rhat_max_population": rhat_max, "rhat_max_all": rhat_all,
+                   "rhat_ok": bool(rhat_all < rhat_threshold),
                    "n_divergent": divergent, "chains": chains, "iter_warmup": iter_warmup,
                    "iter_sampling": iter_sampling, "thin": thin, "seed": seed,
                    "n_obs": inp.data["N_obs"], "n_patients": inp.data["N_sub"],
                    "elapsed_minutes": (time.time() - t0) / 60.0}
     if not diagnostics["rhat_ok"]:
-        print(f"WARNING: LTJMM max R-hat {rhat_max:.3f} >= {rhat_threshold}; run longer before trusting it")
+        groups = []
+        if not rhat_max < rhat_threshold:
+            groups.append(f"population parameters (max {rhat_max:.3f})")
+        if not rhat_all < rhat_threshold:
+            groups.append(f"all parameters incl. per-patient delta/alpha0/alpha1 (max {rhat_all:.3f})")
+        print(f"WARNING: LTJMM R-hat >= {rhat_threshold} for " + " and ".join(groups)
+              + "; run longer before trusting it")
     return LTJMMResult(inp.subjects, inp.outcomes, slope, level, delta, diagnostics, inp.data_hash)
 
 
@@ -223,6 +245,8 @@ def latent_time_scores(result, latent_times=(-10.0, 0.0, 10.0), sd=None):
     Returns X (N, T, D), M (all ones, like X), sd (D,).
     """
     L = np.asarray(latent_times, dtype=float)
+    if L.ndim != 1 or len(L) < 1 or np.any(np.diff(L) <= 0):
+        raise ValueError("latent_times must be strictly increasing (the first one is the reference)")
     t = L[None, :] - np.asarray(result.delta, dtype=float)[:, None]
     pred = result.predict(t)
     ref = pred[:, 0, :]

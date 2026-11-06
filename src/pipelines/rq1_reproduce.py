@@ -34,6 +34,8 @@ Outputs in OUT/ (outside the repo):
   vader_trials.csv        all random-search trials (with --search)
   ltjmm.npz               cached LTJMM posterior means (patient-level, never commit)
   subtypes.csv            one row per PATNO: PPMI-derived, never commit or share
+  subtype_trajectories.csv mean score at the last latent time per subtype and outcome (aggregate only)
+  stan_csv/               Stan's raw draws: PATIENT-LEVEL, stays inside the results folder, never share
   trajectories.png        mean progression scores per subtype (summary level)
 """
 import argparse
@@ -108,11 +110,9 @@ def run_subtyping(X, M, cfg, k=None, seed=1, log=print):
         raise RuntimeError("no K has usable VaDER hyperparameters")
 
     def fit_predict(Xa, Ma, kk, s):
-        try:
-            model = vader.fit(Xa, Ma, n_clusters=kk, seed=s, **params[kk], **fit_kw)
-        except (FloatingPointError, ValueError, RuntimeError):
-            # a failed fit counts as "no clustering": everyone in one cluster, so select_k counts a failed split
-            return lambda Xb, Mb: np.zeros(len(Xb), dtype=int)
+        # fit errors (FloatingPointError, ValueError, RuntimeError) propagate on purpose: select_k catches
+        # them and counts the split as failed; the final-runs loop below catches them itself
+        model = vader.fit(Xa, Ma, n_clusters=kk, seed=s, **params[kk], **fit_kw)
         return lambda Xb, Mb: vader.predict(model, Xb, Mb)[0]
 
     ps, fallback = None, False
@@ -132,9 +132,13 @@ def run_subtyping(X, M, cfg, k=None, seed=1, log=print):
 
     runs, attempt = [], 0
     while len(runs) < cfg["n_runs"] and attempt < 3 * cfg["n_runs"]:
-        labels_r = fit_predict(X, M, k, seed + 10_000 + attempt)(X, M)
+        try:
+            labels_r = fit_predict(X, M, k, seed + 10_000 + attempt)(X, M)
+        except (FloatingPointError, ValueError, RuntimeError):
+            attempt += 1                           # a failed fit still uses up an attempt
+            continue
         attempt += 1
-        if len(np.unique(labels_r)) == k:          # skip runs that failed or left a cluster empty
+        if len(np.unique(labels_r)) == k:          # skip runs that left a cluster empty
             runs.append(labels_r)
     if len(runs) < cfg["n_runs"]:
         log(f"  only {len(runs)} of {cfg['n_runs']} final runs used all {k} clusters")
@@ -159,19 +163,23 @@ def predict_subtype(features, fast, female, cfg, seed=1, rf=False, rf_params=Non
         oof = cv["oof_prob"]
         out[model] = {
             "auc_mean": float(cv["auc_mean"]), "auc_sd": float(cv["auc_sd"]), "n_folds": int(cv["n_folds"]),
+            "auc_pooled": auc(fast, oof),
             "auc_women": auc(fast[w], oof[w]), "auc_men": auc(fast[~w], oof[~w]),
             "gap_women_minus_men": gap_with_verdict(lambda i: auc(fast[i], oof[i]), female, seed=seed),
             "params": cv["params"], "n_complete": n_complete, "n_patients": int(len(fast)),
             "oof_prob": oof,
             "note": f"{n_complete} of {len(fast)} patients have no missing predictor; missing values are "
-                    "imputed inside the CV folds. Labels come from the full-cohort fit, as in Hahnel et al.",
+                    "imputed inside the CV folds. Labels come from the full-cohort fit, as in Hahnel et al. "
+                    "auc_women/auc_men are pooled out-of-fold AUCs, so compare them with auc_pooled, "
+                    "not with auc_mean (the mean over folds).",
         }
         log(f"    {model}: AUC {cv['auc_mean']:.3f} +/- {cv['auc_sd']:.3f} (n_complete {n_complete}/{len(fast)})")
     return out
 
 
-def summarize(sub, female, fast, prediction, seed=1, **context):
+def summarize(sub, female, fast, prediction, seed=1, X=None, outcomes=None, **context):
     """The summary dict. `prediction` = {"baseline": {"logistic": {...}}, "followup": {...}} (oof_prob is dropped).
+    `X` (N, T, D) and `outcomes` add the "subtype_trajectories" block.
     `context` (settings, cohort_steps, ltjmm, n_undated_visits, n_item_nan, ...) is added at the top level."""
     female = np.asarray(female)
     fast = np.asarray(fast)
@@ -190,10 +198,19 @@ def summarize(sub, female, fast, prediction, seed=1, **context):
     ours = {"n_patients": n, "k": k, "n_fast": int(fast.sum()), "n_slow": int((fast == 0).sum()),
             "fast_fraction": float(fast.mean()), "male_pct_fast": male_pct_fast, "male_pct_slow": male_pct_slow,
             "auc_baseline": get("baseline"), "auc_followup": get("followup")}
+    traj = None
+    if X is not None and outcomes is not None:
+        traj = subtype_trajectories(X, fast, outcomes)
+        ours["n_outcomes_fast_faster"] = traj["n_outcomes_fast_faster"]
     comparison = [{"metric": m, "ours": ours[m], "hahnel": ref[m],
                    **({"note": "Hahnel's best of three models; ours is logistic regression"}
                       if m == "auc_baseline" else {})}
                   for m in ref]
+    if traj is not None:
+        comparison.append({"metric": "n_outcomes_fast_faster", "ours": traj["n_outcomes_fast_faster"],
+                           "hahnel": len(outcomes),
+                           "note": "outcomes on which the fast subtype's mean score at the last latent time "
+                                   "exceeds the slow subtype's; reproduction criterion: at least 5 of 7"})
     ps = sub["prediction_strength"]
     return {
         **context,
@@ -212,10 +229,22 @@ def summarize(sub, female, fast, prediction, seed=1, **context):
                                  "men": float(np.mean(stab[~w]))},
             "gap_women_minus_men": gap_with_verdict(lambda i: float(np.mean(stab[i])), female, seed=seed),
         },
+        "subtype_trajectories": traj,
         "prediction": pred,
         "hahnel_2024_reference": HAHNEL_REFERENCE,
         "comparison": comparison,
     }
+
+
+def subtype_trajectories(X, fast, outcomes):
+    """Mean score at the last latent time per subtype and outcome, fast - slow, and how often fast > slow."""
+    X, fast = np.asarray(X), np.asarray(fast)
+    last = X[:, -1, :]
+    fm, sm = np.nanmean(last[fast == 1], axis=0), np.nanmean(last[fast == 0], axis=0)
+    diff = fm - sm
+    return {"per_outcome": {o: {"fast_mean": float(fm[d]), "slow_mean": float(sm[d]), "fast_minus_slow": float(diff[d])}
+                            for d, o in enumerate(outcomes)},
+            "n_outcomes_fast_faster": int(np.sum(fm > sm)), "n_outcomes": len(outcomes)}
 
 
 def plot_trajectories(X, labels, k, outcomes, latent_times, path):
@@ -255,10 +284,17 @@ def _jsonable(o):
     return o
 
 
+def _k_at_least_2(text):
+    k = int(text)
+    if k < 2:
+        raise argparse.ArgumentTypeError("K must be at least 2")
+    return k
+
+
 def build_parser():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--quick", action="store_true", help="tiny settings to check that everything runs")
-    ap.add_argument("--k", type=int, default=None, help="force the number of subtypes (skips prediction strength)")
+    ap.add_argument("--k", type=_k_at_least_2, default=None, help="force the number of subtypes (skips prediction strength)")
     ap.add_argument("--search", type=int, default=0, metavar="N",
                     help="random-search N VaDER settings per K instead of Hahnel's published ones")
     ap.add_argument("--rf", action="store_true", help="also predict with a random forest")
@@ -270,8 +306,8 @@ def build_parser():
     return ap
 
 
-def load_cached_ltjmm(cache, refit, long, patients, mcmc):
-    """(result or None, status). The cache is reused only if data and MCMC settings are unchanged (bug 10)."""
+def load_cached_ltjmm(cache, refit, long, patients, mcmc, seed=1):
+    """(result or None, status). The cache is reused only if data and MCMC settings are unchanged (bug 10), and the seed matches."""
     if refit:
         return None, "refit: --refit-ltjmm"
     if not cache.exists():
@@ -286,6 +322,8 @@ def load_cached_ltjmm(cache, refit, long, patients, mcmc):
     for key in ("chains", "iter_warmup", "iter_sampling", "thin"):
         if d.get(key) != mcmc[key]:
             return None, f"refit: cached {key}={d.get(key)} differs from requested {mcmc[key]}"
+    if d.get("seed") != seed:
+        return None, f"refit: seed differs (cached {d.get('seed')}, requested {seed})"
     return res, "loaded"
 
 
@@ -308,25 +346,36 @@ def main(argv=None):
             f.write(line + "\n")
 
     log(f"1. Loading PPMI from {folder} ...")
-    data = ppmi.load(folder)
+    try:
+        data = ppmi.load(folder)
+    except ValueError as e:
+        log(f"Cannot build the cohort: {e}")
+        for step in getattr(e, "steps", None) or []:
+            log(f"  {step[1]:6d}  {step[0]}")
+        raise SystemExit(1)
     patients, visits = data["patients"], data["visits"]
     for label, n in data["steps"]:
         log(f"  {n:6d}  {label}")
+    for key in ("n_part3_ties", "n_duplicate_rows"):
+        if data.get(key) is not None:
+            log(f"  {key}: {data[key]}")
     log(f"  undated visits dropped: {data['n_undated_visits']}")
     log(f"  items set to missing per outcome: {data['n_item_nan']}")
     data["audit"].to_csv(out / "cohort_audit.csv", index=False)
 
     log("2. LTJMM ...")
     cache = out / "ltjmm.npz"
-    res, status = load_cached_ltjmm(cache, args.refit_ltjmm, data["long"], patients, cfg["ltjmm"])
+    res, status = load_cached_ltjmm(cache, args.refit_ltjmm, data["long"], patients, cfg["ltjmm"], seed=args.seed)
     if res is None:
         log(f"  {status}; fitting (this can take hours with the Hahnel settings)")
-        res = ltjmm.fit(data["long"], patients, seed=args.seed, **cfg["ltjmm"])
+        res = ltjmm.fit(data["long"], patients, seed=args.seed,
+                         output_dir=str(out / "stan_csv"), **cfg["ltjmm"])
         res.save(cache)
     else:
         log(f"  loaded {cache}")
     dg = res.diagnostics
-    log(f"  rhat_max_population {dg['rhat_max_population']:.3f}, rhat_ok {dg['rhat_ok']}, "
+    log(f"  rhat_max_all {dg.get('rhat_max_all', dg['rhat_max_population']):.3f} "
+        f"(population {dg['rhat_max_population']:.3f}), rhat_ok {dg['rhat_ok']}, "
         f"n_divergent {dg['n_divergent']}, elapsed_minutes {dg['elapsed_minutes']:.1f}")
     if not dg["rhat_ok"]:
         log("  WARNING: LTJMM did not converge (R-hat too high); treat everything below with caution")
@@ -358,7 +407,7 @@ def main(argv=None):
     log("8. Writing outputs ...")
     summary = summarize(
         sub, female, fast, prediction, seed=args.seed,
-        settings={"config": cfg, "flags": vars(args)},
+        X=X, outcomes=res.outcomes, settings={"config": cfg, "flags": vars(args)},
         cohort_steps=data["steps"], n_undated_visits=data["n_undated_visits"], n_item_nan=data["n_item_nan"],
         ltjmm={**dg, "cache_status": status})
     (out / "summary.json").write_text(json.dumps(_jsonable(summary), indent=2, allow_nan=False))
@@ -366,6 +415,8 @@ def main(argv=None):
     pd.DataFrame({C.ID: subjects, "subtype": sub["labels"], "fast": fast, "female": female,
                   "stability": sub["stability"], "p_fast_baseline_logistic": prob["baseline"],
                   "p_fast_followup_logistic": prob["followup"]}).to_csv(out / "subtypes.csv", index=False)
+    pd.DataFrame([{"outcome": o, **v} for o, v in summary["subtype_trajectories"]["per_outcome"].items()]
+                 ).to_csv(out / "subtype_trajectories.csv", index=False)
     plot_trajectories(X, sub["labels"], sub["k"], res.outcomes, cfg["latent_times"], out / "trajectories.png")
 
     log("\nComparison with Hahnel et al. 2024")

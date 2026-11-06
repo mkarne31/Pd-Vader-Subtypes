@@ -9,8 +9,7 @@ done with Claude Code. For the current state and what to do next, start with [`h
 - **Proposal:** copied from Overleaf into `docs/proposal/` and revised to address all four feedback points.
 - **Code:** everything needed to run RQ1 (reproduce Hähnel et al. 2024) once the PPMI files are in the data folder (outside the repo, see section 4):
   PPMI loader, LTJMM step, VaDER fixes, evaluation code, and one command that runs the whole pipeline.
-- **Tests:** small made-up tables in PPMI format, never real data. (1 November: 29 pass, 1 skipped. Re-count after the
-  5 November changes.)
+- **Tests:** small made-up tables in PPMI format, never real data. (Run `python -m pytest`; all tests should pass, about 2-3 minutes.)
 - **Not done yet:**
   - The code has not run on real PPMI data.
   - The Stan model had never been compiled. *(Update 3 Nov: it compiles and its test passes.)*
@@ -49,11 +48,11 @@ The two reliability measures are now defined:
 |---|---|
 | `src/data/ppmi_config.py` | All PPMI file names, column names, outcome definitions, and Hähnel's cohort rules, in one file. **Names come from memory: check them against your download.** |
 | `src/data/ppmi.py`, `check_data.py` | Loads the PPMI CSVs, builds visits and the 7 outcomes, and applies the cohort rules (diagnosis ≤ 2 years before baseline, H&Y 0–2, untreated, age > 30, ≥ 1 follow-up). `check_data` lists missing files and columns and prints patient counts at each rule. *5 Nov:* uses every scheduled visit BL–V17 (grid = months since baseline), month-precision date math, recodes per item (101 and SCOPA-AUT 9), the treatment flag is the maximum over all exams of a visit, and `followup_features()` was added. |
-| `src/ltjmm/` | The LTJMM Stan model, copied from the `ltjmm` R package (atri-biostats/ltjmm, commit 750af0b). Priors and likelihood are unchanged; only which values get saved was changed. `ltjmm.py` normalizes outcomes, runs Stan through CmdStanPy with Hähnel's MCMC settings, checks R-hat < 1.05, and computes the progression scores VaDER uses. *5 Nov:* Hähnel's scaling (time and age at diagnosis ÷ 10, not centred, seed 1); `latent_time_scores()` gives the VaDER input at latent times −10, 0, +10 years; `LIGHT_MCMC` (4 × 5,000) for a same-day fit; `data_hash` and `matches()` detect a stale cached fit; the `reference="baseline"` option is gone. |
+| `src/ltjmm/` | The LTJMM Stan model, copied from the `ltjmm` R package (atri-biostats/ltjmm, commit 750af0b). Priors and likelihood are unchanged; only which values get saved was changed. `ltjmm.py` normalizes outcomes, runs Stan through CmdStanPy with Hähnel's MCMC settings, checks R-hat < 1.05, and computes the progression scores VaDER uses. *5 Nov:* Hähnel's scaling (time and age at diagnosis ÷ 10, not centred, seed 1); `latent_time_scores()` gives the VaDER input at latent times −10, 0, +10 years; `LIGHT_MCMC` (4 × 5,000) for a same-day fit; `data_hash` and `matches()` detect a stale cached fit (data fingerprint only; the pipeline also compares MCMC settings and seed); the `reference="baseline"` option is gone. |
 | `src/model/vader.py` | Fixes to the scaffold VaDER, closer to the original VaDER code:<br>- missing-value imputation per visit and feature, started at the observed means<br>- gradient clipping<br>- seeded runs<br>- a mixture-prior start that doesn't crash when the latent space collapses<br>- noisy synthetic samples<br>*5 Nov:* Hähnel-like defaults (10 pretraining + 50 epochs, no KL warm-up, early stopping 0.03 over 8 epochs), `latent_dim=1` supported |
 | `src/model/tuning.py` | Random hyperparameter search over Hähnel's grid. Settings that diverge or collapse are skipped. *5 Nov:* `HAHNEL_GRID` now has latent sizes; `HAHNEL_PPMI_PARAMS` holds the published final PPMI settings (Supplementary Table 9); `random_search` returns `None` instead of crashing when nothing works. |
 | `src/eval/` | Label matching across runs, consensus clustering, prediction strength for choosing K, per-patient stability, bootstrap gap with the ±0.10 verdict, AUC and calibration, nested-CV baseline prediction, and the cross-fitting needed for RQ2. *5 Nov:* prediction strength by repeated 2-fold CV in both directions; consensus with complete linkage; logistic regression with Hähnel's lambda grid; optional random forest with their published PPMI settings. |
-| `src/pipelines/rq1_reproduce.py` | The whole RQ1 run: cohort → LTJMM → progression scores → VaDER (published settings, or a small search) → K by prediction strength → 20 final runs + consensus → fast/slow labels → baseline-only AUC overall and by sex, and a "comparison" block against Hähnel. *5 Nov:* being updated to the new interfaces (see section 9). |
+| `src/pipelines/rq1_reproduce.py` | The whole RQ1 run: cohort → LTJMM → progression scores → VaDER (published settings, or a small search) → K by prediction strength → 20 final runs + consensus → fast/slow labels → baseline-only AUC overall and by sex, and a "comparison" block against Hähnel. *5 Nov:* finished (see section 9). |
 | `tests/` | One test file per area. Each part is checked on made-up data, including the RQ1 pipeline end to end. |
 
 ## 4. How to run RQ1
@@ -74,10 +73,10 @@ The full steps are in the main `README.md`. Run steps 2–4 in your own terminal
      `$PPMI_RESULTS_DIR/rq1_light`
    - `--search N`: N random settings per K over Hähnel's grid (~2 s per fit) instead of the published settings;
      `--rf`: also random forest; `--k`: fix K; `--refit-ltjmm`: ignore the cached LTJMM fit (reused only if the data
-     fingerprint and MCMC settings match).
+     fingerprint matches and the pipeline finds the same MCMC settings and seed). `--k` must be at least 2.
 4. Outputs: `summary.json` (counts and metrics only, ending in a `"comparison"` block), `subtypes.csv` and `ltjmm.npz`
    (patient level), `cohort_audit.csv`, `prediction_strength.csv`, `vader_trials.csv` (with `--search`),
-   `trajectories.png`, `run.log`.
+   `subtype_trajectories.csv`, `trajectories.png`, `stan_csv/` (Stan's raw draws, patient level: never share), `run.log`.
 5. Compare with Hähnel using the criteria in `handoff.md` section 7.
 
 ## 5. Our choices where the paper is not specific
@@ -87,14 +86,14 @@ The full steps are in the main `README.md`. Run steps 2–4 in your own terminal
 | Choice | Where |
 |---|---|
 | ~~"t = 0" for progression scores means time of diagnosis (`--reference baseline` uses the first visit instead)~~ Now follows Hähnel's code: predictions at latent times −10, 0, +10 years, minus the value at −10 years, divided by the SD at −10 years. The paper's text says t = 0; their code subtracts the earliest time point | `src/ltjmm/ltjmm.py` |
-| ~~MCMC draws thinned by 50~~ Thinning only reduces file size. Hähnel thinned by 5. Our value is in `ltjmm.py` | `src/ltjmm/ltjmm.py` |
+| ~~MCMC draws thinned by 50~~ Thinning only reduces file size. Hähnel thinned by 5. Ours: `thin = 50` for the Hähnel run (1,000 draws kept of 50,000), `thin = 10` for `--ltjmm light`; set in `ltjmm.py` | `src/ltjmm/ltjmm.py` |
 | ~~Hyperparameters scored by loss on 20% held-out, 10 settings per K~~ Default: the published final PPMI settings (K = 2, lr 1e-4, batch 16, hidden [64, 1]). With `--search N`: N settings per K, each scored by loss on 20% of patients held out (our choice; the paper does not say) | `src/model/tuning.py` |
 | 10 pretraining epochs and 50 training epochs with early stopping (ratio 0.03 over 8 epochs), no KL warm-up (as in their code) | `src/model/vader.py` |
-| Prediction strength: repeated 2-fold CV in both directions (as in the VaDER package). Null: shuffle the judging model's labels. Smallest K with p < 0.05; splits where a model fails are dropped, K needs at least half of its splits to succeed. 10 repeats, 200 permutations (Hähnel: 20 and 1000) | `src/eval/prediction_strength.py` |
+| Prediction strength: repeated 2-fold CV in both directions (as in the VaDER package). Null: shuffle the judging model's labels. Smallest K with p < 0.05. A model that collapses to fewer than K clusters counts as a failed split in both roles (judge and test model); a K is eligible only if at most half of its splits failed and its mean prediction strength beats the permutation null (p < 0.05). 10 repeats, 200 permutations (Hähnel: 20 and 1000) | `src/eval/prediction_strength.py` |
 | Consensus: complete-linkage clustering on 1 − co-assignment, as in the VaDER package (the paper does not say) | `src/eval/consensus.py` |
 | Cohort window: baselines 2010–2013, visits up to 2020 | `src/data/ppmi_config.py` |
 | ~~5 annual visits (BL, V04, V06, V08, V10)~~ All scheduled visits BL–V17 through 2020 feed the LTJMM, grid = months since baseline. Our choice | `src/data/ppmi_config.py` |
-| Part III: keep the OFF exam. If a visit only has an ON exam, Part III and PIGD count as missing. The visit's treatment flag uses all its exams | `src/data/ppmi_config.py` |
+| Part III: keep the OFF exam. If a visit only has an ON exam, Part III and PIGD count as missing. When the ON/OFF state is blank, the page name (PAG_NAME, NUPDRS3A = ON exam; **VERIFY**) breaks the tie; remaining ties are counted (`n_part3_ties`). Duplicate rows in other visit tables keep the most complete row (`n_duplicate_rows`). The visit's treatment flag uses all its exams | `src/data/ppmi_config.py` |
 | ~~SCOPA-AUT code 9 treated as missing~~ Recoded per item: 3 on SCAU8–13, missing elsewhere. **VERIFY against the data dictionary** | `src/data/ppmi_config.py` |
 | PIGD: code 101 ("unable to rate") becomes missing. **VERIFY** | `src/data/ppmi_config.py` |
 | Rapid progression (RQ2) = top-quartile change in MDS-UPDRS II+III at 24–48 months | proposal, `src/eval/crossfit.py` |
@@ -121,11 +120,11 @@ Status as of 5 Nov. The table is kept for the record; line numbers are from 1 No
 | 3 | On the SCOPA-AUT urinary items, 9 means "uses a catheter" (worst). The code treats it as missing, so that visit's whole SCOPA score is lost | `src/data/ppmi_config.py:65` | Yes: sickest patients lose SCOPA | Fixed (data); VERIFY recoding |
 | 4 | Month-only dates are converted with days ÷ 365.25, so patients right at the 2-year or 1-month edge are kept or dropped depending on month length | `src/data/ppmi.py:185` | Yes: a few patients | Fixed (month arithmetic) |
 | 5 | Visits with no date count toward "≥ 2 visits" but are then dropped from the model | `src/data/ppmi.py:204` | Yes: a few patients | Fixed (undated visits) |
-| 6 | When two Part III exams have no ON/OFF recorded, the one kept depends on row order | `src/data/ppmi.py:80` | Possibly | Fixed (explicit tie-break) |
+| 6 | When two Part III exams have no ON/OFF recorded, the one kept depends on row order | `src/data/ppmi.py:80` | Possibly | Fixed (PAG_NAME fallback; residual ties counted) |
 | 7 | If the judging model fails, prediction strength scores a perfect 1.0 for that K | `src/eval/prediction_strength.py:63` | Yes: can pick wrong K | Fixed (Maitreyee's merged branch) |
 | 8 | If every setting fails at one K (say K = 5), the whole run crashes instead of skipping that K | `src/model/tuning.py:49` | Yes: crash | Fixed (`random_search` returns `None`) |
 | 9 | Consensus can return fewer than K groups when distances tie, which crashes the AUC step (most likely with `--quick`) | `src/eval/consensus.py:25` | Yes: crash | Fixed (Maitreyee's merged branch) |
-| 10 | A cached LTJMM fit is reused even if it was a quick fit or the data coding changed | `src/pipelines/rq1_reproduce.py:184` | Yes: stale results | Fixed (`data_hash` and `matches()`; pipeline check in progress) |
+| 10 | A cached LTJMM fit is reused even if it was a quick fit or the data coding changed | `src/pipelines/rq1_reproduce.py:184` | Yes: stale results | Fixed (`data_hash` covers the Stan input arrays, outcomes and Stan file text; `matches()` checks the data, the pipeline checks MCMC settings and seed) |
 | 11 | `.gitignore` now protects only the top-level `data/` folder. A nested `notebooks/data/` would not be ignored | `.gitignore:223` | Data safety | Fixed (`.gitignore` depth) |
 | 12 | A NaN is written into `summary.json` as `NaN`, which is not valid JSON | `src/pipelines/rq1_reproduce.py:153` | Minor | Fixed (Maitreyee's merged branch) |
 | 13 | `--reference baseline` silently uses the diagnosis reference for patients missing a BL visit | `src/ltjmm/ltjmm.py:184` | Only with that flag | Fixed (baseline reference option removed) |
@@ -157,7 +156,7 @@ Still open: the PPMI coding rules behind issues 2, 3 and 6 come from memory. Che
 ## 9. Lightweight Hähnel pipeline (5 November 2026)
 
 *Branch `lightweight-hahnel`. Commit `b68b2bf` changed the four building blocks (data, LTJMM, VaDER, evaluation); the
-pipeline script and its test are being updated to the new interfaces.*
+pipeline script and its test were then rewritten for them.*
 
 **Why.** The team is now one student. Hähnel et al.'s full search (360 settings × 20 repeats) costs about 30 CPU-hours,
 and the LTJMM fit alone is about 7.5 hours. We keep the same steps and drop the parts that cost most and add least to a
@@ -176,6 +175,7 @@ reproduction.
 | VaDER input | LTJMM predictions at latent times −10, 0, +10 years, minus the value at −10 years, ÷ SD at −10 years | Same. The paper's text says t = 0, their code uses the earliest point | Match their code |
 | VaDER training | early stopping (ratio 0.03, 8 epochs), 10 pretraining epochs, no KL warm-up | Same (we had 20 pretraining epochs and a KL warm-up option on) | Match their code |
 | LTJMM seed | 1 | 1 | |
+| LTJMM outcome order | alphabetical (ltjmm R package) | Same: moca, pigd, scopa, updrs1, updrs2, updrs3, updrs4 (matched). The sum-to-zero intercept constraint falls on the last, UPDRS IV | Match their code |
 | Visits | n/a | All scheduled PPMI visits BL–V17 through 2020 feed the LTJMM, grid = months since baseline | Our choice |
 | LTJMM MCMC | 4 chains × 25,000 iterations | Default the same. `--ltjmm light`: 4 × 5,000 (~1.5 h), checked by R-hat < 1.05 | Same-day option |
 

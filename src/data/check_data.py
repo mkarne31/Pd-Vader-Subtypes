@@ -24,7 +24,7 @@ def configured_columns():
     for spec in C.OUTCOMES.values():
         for table, col in spec["items"]:
             cols.setdefault(table, {C.ID, C.EVENT, C.DATE}).add(col)
-    cols["updrs3"] |= {C.HY_COL, C.PD_STATE_COL, C.PD_TREATMENT_COL}
+    cols["updrs3"] |= {C.HY_COL, C.PD_STATE_COL, C.PD_TREATMENT_COL}   # PART3_PAGE_COL is optional
     return cols
 
 
@@ -51,7 +51,18 @@ def main():
     if not ok:
         print("\nFix ppmi_config.py (file patterns or column names) and run this again.")
         return
-    data = ppmi.load(folder)
+    try:
+        data = ppmi.load(folder)
+    except ValueError as e:
+        steps = getattr(e, "steps", None)
+        if steps is None:
+            raise
+        print("\nPatients left after each rule:")
+        for label, n in steps:
+            print(f"  {n:6d}  {label}")
+        print("\nNo patients are left. Check COHORT_VALUE, baseline_date_range and the NHY column "
+              "in ppmi_config.py.")
+        raise SystemExit(1)
     print("\nPatients left after each rule:")
     for label, n in data["steps"]:
         print(f"  {n:6d}  {label}")
@@ -60,6 +71,8 @@ def main():
     print(f"\nScheduled visits dropped for lacking a visit date: {data['n_undated_visits']}")
     n_v04 = int(data["visits"].loc[data["visits"][C.EVENT] == C.FOLLOWUP_EVENT, C.ID].nunique())
     print(f"Included patients with a {C.FOLLOWUP_EVENT} visit: {n_v04} of {len(p)}")
+    print(f"Visits whose Part III exams still tie after all tie-breaks (row order decided): {data['n_part3_ties']}")
+    print(f"Duplicate visit rows removed outside Part III: {data['n_duplicate_rows']}")
     print("Visit rows (all patients) where an item was set to missing by a recode or valid range:")
     for name, n in data["n_item_nan"].items():
         print(f"  {name:8s} {n}")
