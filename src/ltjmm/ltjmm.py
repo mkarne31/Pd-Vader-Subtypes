@@ -1,23 +1,26 @@
 """LTJMM step of the Hahnel et al. 2024 pipeline, run from Python with CmdStanPy.
 
-What Hahnel et al. did (Methods, "Latent time joint mixed-effects model"):
+What Hahnel et al. did (Methods, "Latent time joint mixed-effects model"), as seen in their R code:
   - outcomes UPDRS I-IV, PIGD, MoCA, SCOPA-AUT, min-max normalised on their theoretical ranges,
     MoCA inverted so every outcome rises with disease
-  - time = time since diagnosis; one time shift per patient shared across outcomes
-  - age at diagnosis and sex as covariates; random intercepts and slopes per patient and outcome
-  - MCMC with 4 chains, 25,000 iterations, 12,500 warm-up; R-hat below 1.05
-  - VaDER input ("progression scores"): predicted outcome minus the predicted outcome at t = 0,
-    divided by the SD across patients of the predicted outcome at t = 0
+  - time since diagnosis and age at diagnosis are divided by 10 (decades) and NOT centred or z-scored
+  - one time shift per patient shared across outcomes; sex as covariate; random intercepts and
+    slopes per patient and outcome
+  - MCMC with 4 chains, 25,000 iterations (12,500 warm-up), seed 1; R-hat below 1.05
+  - VaDER input ("outcome progression scores"): LTJMM predictions at latent times -10, 0, +10 years
+    on the common timescale, minus each patient's prediction at the earliest latent time, divided
+    by the SD across patients at that earliest time (see `latent_time_scores`).
 
-Our reading of "t = 0" is time since diagnosis = 0 (`reference="diagnosis"`). Because the model is
-linear in time, the score is then each patient's slope times their time since diagnosis.
-`reference="baseline"` (the patient's first visit) is available as a sensitivity analysis.
+Inside Stan everything is in decades (time_scale = 10); the result object is converted back to
+years: slope per year, level at diagnosis, and delta in years.
 
 CmdStan must be installed once: see scripts/setup_cmdstan.sh.
 """
 from dataclasses import dataclass, field
 from pathlib import Path
+import hashlib
 import shutil
+import time
 
 import numpy as np
 import pandas as pd
@@ -31,9 +34,13 @@ THEORETICAL_RANGE = {
     "pigd": (0, 4), "moca": (0, 30), "scopa": (0, 69),
 }
 INVERTED = {"moca"}
+TIME_SCALE = 10.0   # Stan works in decades
 
-# Hahnel et al. settings. 12,500 sampling draws per chain are thinned to keep output files small.
+# Hahnel et al. ran 4 chains x 12,500 post-warm-up draws (they thinned by 5). Thinning here (50) only
+# reduces the size of the output files; it does not change the sampler or the posterior means much.
 HAHNEL_MCMC = dict(chains=4, iter_warmup=12500, iter_sampling=12500, thin=50)
+# About 1/5 of Hahnel's run, for a same-day result; the R-hat < 1.05 check decides if it is good enough.
+LIGHT_MCMC = dict(chains=4, iter_warmup=2500, iter_sampling=2500, thin=10)
 
 
 def normalize(values, outcome):
@@ -48,15 +55,32 @@ class StanInput:
     data: dict
     subjects: np.ndarray          # PATNO for subject index 1..N_sub
     outcomes: list
-    time_center: float
-    age_mean: float
-    age_sd: float
     X_sub: np.ndarray             # covariates per subject (N_sub, 3), same order as `subjects`
+    data_hash: str = ""
+    time_scale: float = TIME_SCALE
     covariates: list = field(default_factory=lambda: ["intercept", "age_dx", "female"])
 
 
+def _data_hash(long, pat, outcomes):
+    """sha1 of the LTJMM input: sorted long table (years to 4 decimals, value to 6) plus covariates."""
+    t = long[["PATNO", "outcome", "years_since_dx", "value"]].copy()
+    t["years_since_dx"] = t["years_since_dx"].astype(float).round(4)
+    t["value"] = t["value"].astype(float).round(6)
+    t = t.sort_values(["PATNO", "outcome", "years_since_dx"], kind="mergesort")
+    c = pd.DataFrame({"PATNO": pat.index, "age_dx": pat["age_dx"].astype(float).round(6).to_numpy(),
+                      "female": pat["female"].astype(float).to_numpy()}).sort_values("PATNO")
+    h = hashlib.sha1()
+    h.update(("|".join(outcomes) + "\n").encode())
+    h.update(t.to_csv(index=False).encode())
+    h.update(c.to_csv(index=False).encode())
+    return h.hexdigest()
+
+
 def build_stan_input(long, patients, outcomes=OUTCOMES):
-    """long: rows (PATNO, outcome, value, years_since_dx); patients: PATNO-indexed with age_dx, female."""
+    """long: rows (PATNO, outcome, value, years_since_dx); patients: PATNO-indexed with age_dx, female.
+
+    As in Hahnel: time since diagnosis and age at diagnosis are divided by 10, not centred.
+    """
     long = long[long["outcome"].isin(outcomes)].dropna(subset=["value", "years_since_dx"]).copy()
     subjects = np.array(sorted(long["PATNO"].unique()))
     sub_index = {p: i + 1 for i, p in enumerate(subjects)}
@@ -66,16 +90,14 @@ def build_stan_input(long, patients, outcomes=OUTCOMES):
         raise ValueError(f"no observations for outcomes: {sorted(set(outcomes) - set(present))}")
 
     pat = patients.loc[subjects]
-    age_mean, age_sd = float(pat["age_dx"].mean()), float(pat["age_dx"].std(ddof=0) or 1.0)
     cov = pd.DataFrame({
         "intercept": 1.0,
-        "age_dx": (pat["age_dx"] - age_mean) / age_sd,
+        "age_dx": pat["age_dx"] / TIME_SCALE,
         "female": pat["female"].astype(float),
     }, index=subjects)
     if cov.isna().any().any():
         raise ValueError("age_dx or female is missing for some patients")
 
-    time_center = float(long["years_since_dx"].mean())
     y = np.empty(len(long))
     for o in outcomes:
         sel = (long["outcome"] == o).to_numpy()
@@ -87,11 +109,12 @@ def build_stan_input(long, patients, outcomes=OUTCOMES):
         "N_X": 3,
         "X": cov.loc[long["PATNO"]].to_numpy(),
         "y": y,
-        "obs_time": (long["years_since_dx"] - time_center).to_numpy(dtype=float),
+        "obs_time": (long["years_since_dx"] / TIME_SCALE).to_numpy(dtype=float),
         "outcome": long["outcome"].map(out_index).to_numpy(dtype=int),
         "subject": long["PATNO"].map(sub_index).to_numpy(dtype=int),
     }
-    return StanInput(data, subjects, list(outcomes), time_center, age_mean, age_sd, cov.to_numpy())
+    return StanInput(data, subjects, list(outcomes), cov.to_numpy(),
+                     data_hash=_data_hash(long, pat, list(outcomes)))
 
 
 @dataclass
@@ -99,20 +122,34 @@ class LTJMMResult:
     """Posterior means of what VaDER needs, per patient (rows) and outcome (columns), in normalised units."""
     subjects: np.ndarray
     outcomes: list
-    slope: np.ndarray        # change per year: gamma + alpha1
+    slope: np.ndarray        # change per YEAR: (gamma + alpha1) / 10
     level_dx: np.ndarray     # predicted value at time since diagnosis = 0
-    delta: np.ndarray        # time shift (years) on the common disease timescale
+    delta: np.ndarray        # time shift in YEARS on the common disease timescale (>0: further along
+                             # the common timescale than time since diagnosis suggests)
     diagnostics: dict
+    data_hash: str = ""      # sha1 of the LTJMM input, see build_stan_input
 
     def save(self, path):
         np.savez(path, subjects=self.subjects, outcomes=np.array(self.outcomes), slope=self.slope,
-                 level_dx=self.level_dx, delta=self.delta, diagnostics=np.array([self.diagnostics], dtype=object))
+                 level_dx=self.level_dx, delta=self.delta, data_hash=np.array(self.data_hash),
+                 diagnostics=np.array([self.diagnostics], dtype=object))
 
     @classmethod
     def load(cls, path):
         z = np.load(path, allow_pickle=True)
+        h = str(z["data_hash"]) if "data_hash" in z.files else ""
         return cls(z["subjects"], list(z["outcomes"]), z["slope"], z["level_dx"], z["delta"],
-                   z["diagnostics"][0])
+                   z["diagnostics"][0], h)
+
+    def matches(self, long, patients, outcomes=None):
+        """True if this fit was made from exactly this input (same hash)."""
+        if not self.data_hash:
+            return False
+        try:
+            inp = build_stan_input(long, patients, list(outcomes or self.outcomes))
+        except (ValueError, KeyError):
+            return False
+        return inp.data_hash == self.data_hash
 
     def predict(self, years_since_dx):
         """Predicted (normalised) outcomes at the given times: (N, T) -> (N, T, D)."""
@@ -120,21 +157,20 @@ class LTJMMResult:
         return self.level_dx[:, None, :] + self.slope[:, None, :] * t
 
 
-def summarize_draws(beta, gamma, delta, alpha0, alpha1, X_sub, time_center):
-    """Posterior means of slope and level at diagnosis from draws.
+def summarize_draws(beta, gamma, delta, alpha0, alpha1, X_sub, time_scale=TIME_SCALE):
+    """Posterior means of slope (per year), level at diagnosis and delta (years) from Stan draws.
 
-    beta (S, D, P), gamma (S, D), delta (S, N), alpha0/alpha1 (S, N, D), X_sub (N, P).
-    With centred time u = t - c, the prediction at t is
-        X beta + gamma (u + delta) + alpha0 + alpha1 u,
-    so at t = 0 (u = -c) the level is X beta + gamma (delta - c) + alpha0 - alpha1 c.
+    beta (S, D, P), gamma (S, D), delta (S, N), alpha0/alpha1 (S, N, D), X_sub (N, P); Stan time t is in
+    units of `time_scale` years. The model is X beta + gamma (t + delta) + alpha0 + alpha1 t, so at
+    t = 0 the level is X beta + gamma delta + alpha0, and the slope per year is (gamma + alpha1) / time_scale.
     """
     xb = np.einsum("np,sdp->snd", X_sub, beta)
-    slope = gamma[:, None, :] + alpha1
-    level = xb + gamma[:, None, :] * (delta[:, :, None] - time_center) + alpha0 - alpha1 * time_center
-    return slope.mean(0), level.mean(0), delta.mean(0)
+    slope = (gamma[:, None, :] + alpha1) / time_scale
+    level = xb + gamma[:, None, :] * delta[:, :, None] + alpha0
+    return slope.mean(0), level.mean(0), delta.mean(0) * time_scale
 
 
-def fit(long, patients, outcomes=None, chains=4, iter_warmup=12500, iter_sampling=12500, thin=50, seed=0,
+def fit(long, patients, outcomes=None, chains=4, iter_warmup=12500, iter_sampling=12500, thin=50, seed=1,
         build_dir=None, output_dir=None, show_progress=False, rhat_threshold=1.05):
     """Fit LTJMM and return an LTJMMResult. Pass only TRAINING patients when used inside cross-fitting."""
     try:
@@ -142,6 +178,7 @@ def fit(long, patients, outcomes=None, chains=4, iter_warmup=12500, iter_samplin
     except ImportError as e:
         raise ImportError("pip install cmdstanpy, then run scripts/setup_cmdstan.sh") from e
 
+    t0 = time.time()
     inp = build_stan_input(long, patients, outcomes or OUTCOMES)
     build_dir = Path(build_dir or REPO_ROOT / "build" / "stan")   # compiled model only, no data
     build_dir.mkdir(parents=True, exist_ok=True)
@@ -159,31 +196,56 @@ def fit(long, patients, outcomes=None, chains=4, iter_warmup=12500, iter_samplin
     rhat_max = float(summ.loc[key, rhat_col].max())
     slope, level, delta = summarize_draws(
         run.stan_variable("beta"), run.stan_variable("gamma"), run.stan_variable("delta"),
-        run.stan_variable("alpha0"), run.stan_variable("alpha1"), inp.X_sub, inp.time_center)
+        run.stan_variable("alpha0"), run.stan_variable("alpha1"), inp.X_sub, inp.time_scale)
+    try:
+        divergent = int(np.sum(run.divergences))
+    except Exception:
+        divergent = None
     diagnostics = {"rhat_max_population": rhat_max, "rhat_ok": rhat_max < rhat_threshold,
-                   "chains": chains, "iter_warmup": iter_warmup, "iter_sampling": iter_sampling,
-                   "thin": thin, "n_obs": inp.data["N_obs"], "n_patients": inp.data["N_sub"]}
+                   "n_divergent": divergent, "chains": chains, "iter_warmup": iter_warmup,
+                   "iter_sampling": iter_sampling, "thin": thin, "seed": seed,
+                   "n_obs": inp.data["N_obs"], "n_patients": inp.data["N_sub"],
+                   "elapsed_minutes": (time.time() - t0) / 60.0}
     if not diagnostics["rhat_ok"]:
         print(f"WARNING: LTJMM max R-hat {rhat_max:.3f} >= {rhat_threshold}; run longer before trusting it")
-    return LTJMMResult(inp.subjects, inp.outcomes, slope, level, delta, diagnostics)
+    return LTJMMResult(inp.subjects, inp.outcomes, slope, level, delta, diagnostics, inp.data_hash)
 
 
-def progression_scores(result, years_since_dx, visit_mask, reference="diagnosis", sd=None):
-    """VaDER inputs from an LTJMM fit.
+def latent_time_scores(result, latent_times=(-10.0, 0.0, 10.0), sd=None):
+    """Hahnel's VaDER input ("outcome progression scores") from an LTJMM fit.
+
+    latent_times: years on the common (latent) disease timescale. For patient i and latent time L the
+    original time is t = L - delta_i, and the prediction is level_dx + slope * t. Each patient's value at
+    the EARLIEST latent time is subtracted and the result divided, per outcome, by the SD across patients
+    (ddof=1) of the prediction at that earliest time. This follows Hahnel's code (earliest time point as
+    reference); the paper's text says "t = 0". sd: reuse training-patient SDs when scoring other patients;
+    an SD of 0 is replaced by 1.
+    Returns X (N, T, D), M (all ones, like X), sd (D,).
+    """
+    L = np.asarray(latent_times, dtype=float)
+    t = L[None, :] - np.asarray(result.delta, dtype=float)[:, None]
+    pred = result.predict(t)
+    ref = pred[:, 0, :]
+    if sd is None:
+        sd = ref.std(axis=0, ddof=1)
+    sd = np.asarray(sd, dtype=float)
+    sd = np.where(sd > 0, sd, 1.0)
+    X = (pred - ref[:, None, :]) / sd[None, None, :]
+    return X, np.ones_like(X), sd
+
+
+def progression_scores(result, years_since_dx, visit_mask, sd=None):
+    """Visit-time variant of the VaDER inputs (not Hahnel's; see `latent_time_scores` for that).
 
     years_since_dx: (N, T) time of each grid visit (NaN where the visit is missing), rows in
     result.subjects order. visit_mask: (N, T) 1 if the patient attended that grid visit.
-    sd: reference SD per outcome; pass the training-patient SD when scoring other patients.
+    Score = prediction at the visit minus prediction at diagnosis (time since diagnosis = 0), divided by
+    the SD across patients of the latter; pass the training-patient `sd` when scoring other patients.
     Returns X (N, T, D), M (N, T, D), sd (D,).
     """
     t = np.asarray(years_since_dx, dtype=float)
     pred = result.predict(np.nan_to_num(t))
-    if reference == "diagnosis":
-        ref = result.level_dx
-    elif reference == "baseline":
-        ref = pred[:, 0, :]
-    else:
-        raise ValueError("reference must be 'diagnosis' or 'baseline'")
+    ref = result.level_dx
     if sd is None:
         sd = ref.std(axis=0, ddof=1)
     sd = np.where(np.asarray(sd) > 0, sd, 1.0)

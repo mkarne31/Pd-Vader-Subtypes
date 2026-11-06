@@ -10,8 +10,11 @@ EVENTS = ["SC", "BL", "V04", "V06", "V08", "V10"]
 DATES = {"SC": "05/2011", "BL": "06/2011", "V04": "06/2012", "V06": "06/2013", "V08": "06/2014", "V10": "06/2015"}
 
 
-def write_ppmi(folder, patients):
-    """patients: dict PATNO -> settings. Writes one CSV per PPMI table with a date suffix."""
+def write_ppmi(folder, patients, patch=None):
+    """patients: dict PATNO -> settings. Writes one CSV per PPMI table with a date suffix.
+
+    patch: optional callable(rows) that edits the row dicts (keys p1, p1pq, p2, p3, p4, moca, scopa)
+    before they are written."""
     sfx = "_29Oct2026.csv"
     pd.DataFrame([{"PATNO": p, "COHORT_DEFINITION": s.get("cohort", "Parkinson's Disease")}
                   for p, s in patients.items()]).to_csv(folder / f"Participant_Status{sfx}", index=False)
@@ -40,6 +43,8 @@ def write_ppmi(folder, patients):
             items = {f"SCAU{j}": 1 for j in range(1, 22)}
             items.update({"SCAU22": 9, "SCAU23": 2} if s["sex"] == 1 else {"SCAU24": 1})
             rows["scopa"].append({**base, **items})
+    if patch is not None:
+        patch(rows)
     names = {"p1": "MDS-UPDRS_Part_I", "p1pq": "MDS-UPDRS_Part_I_Patient_Questionnaire",
              "p2": "MDS_UPDRS_Part_II__Patient_Questionnaire", "p3": "MDS-UPDRS_Part_III",
              "p4": "MDS-UPDRS_Part_IV__Motor_Complications", "moca": "Montreal_Cognitive_Assessment__MoCA_",
@@ -75,7 +80,7 @@ def test_cohort_rules(data_dir):
     assert sorted(data["patients"].index) == [1, 2]
     assert dict(data["steps"])["PD cohort"] == 6
     assert data["patients"].loc[1, "female"] == 1 and data["patients"].loc[2, "female"] == 0
-    assert np.isclose(data["patients"].loc[1, "age_dx"], (pd.Timestamp("2011-01-01") - pd.Timestamp("1950-07-01")).days / 365.25)
+    assert np.isclose(data["patients"].loc[1, "age_dx"], 60.5)   # 01/2011 - bare year 1950 (1 July)
 
 
 def test_outcomes_off_exam_screening_fallback_and_scores(data_dir):
@@ -86,7 +91,7 @@ def test_outcomes_off_exam_screening_fallback_and_scores(data_dir):
     assert np.isclose(v.loc[(1, "BL"), "pigd"], (1 + 0 + 1 + 0 + 3) / 5)
     assert v.loc[(2, "BL"), "scopa"] == 21 + 2                # code 9 treated as missing
     assert v.loc[(1, "BL"), "scopa"] == 21 + 1
-    assert list(v.loc[1, "grid"]) == [0, 1, 2, 3, 4]
+    assert list(v.loc[1, "grid"]) == [0, 12, 24, 36, 48]      # months since baseline
 
 
 def test_long_table_and_arrays(data_dir):
@@ -94,8 +99,9 @@ def test_long_table_and_arrays(data_dir):
     long = data["long"]
     assert set(long["outcome"]) == set(C.OUTCOME_NAMES)
     t, mask = ppmi.grid_arrays(data["visits"], np.array([1, 2]))
-    assert t.shape == (2, 5) and mask.sum() == 10
-    assert np.isclose(t[0, 0], (pd.Timestamp("2011-06-01") - pd.Timestamp("2011-01-01")).days / 365.25)
+    assert t.shape == (2, len(C.VISIT_GRID)) and mask.sum() == 10
+    assert np.isclose(t[0, 0], 5 / 12)                       # dx 01/2011, BL 06/2011
+    assert not np.isnan(t[0, list(C.VISIT_GRID).index("V04")])
     base = ppmi.baseline_features(data["visits"], np.array([1, 2]))
     assert base.shape == (2, len(C.BASELINE_PREDICTORS)) and not np.isnan(base).any()
 
@@ -104,3 +110,112 @@ def test_audit_is_counts_only(data_dir):
     audit = ppmi.load(data_dir)["audit"]
     assert {"visit", "sex", "patients"} <= set(audit.columns)
     assert "PATNO" not in audit.columns
+
+
+def _edit(rows, key, patno, event, **changes):
+    for r in rows[key]:
+        if r["PATNO"] == patno and r["EVENT_ID"] == event:
+            r.update(changes)
+            return r
+    raise KeyError((key, patno, event))
+
+
+def test_on_exam_treatment_flag_is_not_lost(tmp_path):
+    def patch(rows):
+        r = _edit(rows, "p3", 8, "BL", PDSTATE="OFF", PDTRTMNT=None)     # OFF exam, flag blank
+        rows["p3"].append({**r, "NP3TOT": 5, "PDSTATE": "ON", "PDTRTMNT": 1})   # ON exam: treated
+    write_ppmi(tmp_path, {1: {"sex": 0}, 8: {"sex": 0}}, patch=patch)
+    data = ppmi.load(tmp_path)
+    assert sorted(data["patients"].index) == [1]
+    v = ppmi.build_visits(ppmi.load_tables(tmp_path)).set_index(["PATNO", "EVENT_ID"])
+    assert v.loc[(8, "BL"), "pd_treatment"] == 1 and v.loc[(8, "BL"), "updrs3"] == 21   # OFF scores kept
+
+
+def test_select_part3_exam_flag_and_on_only_visit():
+    df = pd.DataFrame({"PATNO": [1, 1, 2, 3], "EVENT_ID": ["BL"] * 4, "INFODT": ["06/2011"] * 4,
+                       "NP3TOT": [10, 5, 7, 8], "PDSTATE": ["OFF", "ON", "ON", "OFF"],
+                       "PDTRTMNT": [np.nan, 1, 1, np.nan]})
+    out = ppmi.select_part3_exam(df).set_index("PATNO")
+    assert out.loc[1, "NP3TOT"] == 10 and out.loc[1, "PDTRTMNT"] == 1
+    assert np.isnan(out.loc[2, "NP3TOT"]) and out.loc[2, "PDTRTMNT"] == 1   # ON only: scores gone, flag kept
+    assert out.loc[3, "NP3TOT"] == 8 and np.isnan(out.loc[3, "PDTRTMNT"])  # NaN only if all are missing
+
+
+def test_select_part3_exam_tie_break():
+    base = {"PATNO": 1, "EVENT_ID": "BL", "PDSTATE": "OFF", "PDTRTMNT": 0}
+    df = pd.DataFrame([{**base, "INFODT": "06/2011", "NP3TOT": np.nan, "mark": "a"},
+                       {**base, "INFODT": "07/2011", "NP3TOT": 10, "mark": "b"},      # total present wins
+                       {**base, "INFODT": "08/2011", "NP3TOT": 11, "mark": "c"}])
+    assert ppmi.select_part3_exam(df)["mark"].tolist() == ["b"]
+    df = pd.DataFrame([{**base, "INFODT": "08/2011", "NP3TOT": 10, "mark": "a"},
+                       {**base, "INFODT": "06/2011", "NP3TOT": 11, "mark": "b"},      # earlier date wins
+                       {**base, "INFODT": "06/2011", "NP3TOT": 12, "mark": "c"}])
+    assert ppmi.select_part3_exam(df)["mark"].tolist() == ["b"]
+    df = pd.DataFrame([{**base, "INFODT": "06/2011", "NP3TOT": 10, "mark": "a"},
+                       {**base, "INFODT": "06/2011", "NP3TOT": 11, "mark": "b"}])     # then row order
+    assert ppmi.select_part3_exam(df)["mark"].tolist() == ["a"]
+    assert ppmi.select_part3_exam(df.iloc[::-1])["mark"].tolist() == ["b"]
+
+
+def test_unable_to_rate_item_makes_pigd_missing(tmp_path):
+    write_ppmi(tmp_path, {1: {"sex": 0}},
+               patch=lambda rows: _edit(rows, "p3", 1, "BL", NP3GAIT=101))
+    data = ppmi.load(tmp_path)
+    v = data["visits"].set_index("EVENT_ID")
+    assert np.isnan(v.loc["BL", "pigd"]) and not np.isnan(v.loc["V04", "pigd"])
+    assert data["n_item_nan"]["pigd"] == 1 and data["n_item_nan"]["updrs3"] == 0
+
+
+def test_valid_range_per_item():
+    assert C.OUTCOMES["updrs1"]["valid_range"]["NP1RTOT"] == (0, 24)
+    assert C.OUTCOMES["moca"]["valid_range"] == (0, 30)
+
+
+def test_scopa_code_9_recoding(tmp_path):
+    def patch(rows):
+        _edit(rows, "scopa", 1, "BL", SCAU9=9)       # catheter -> 3 (worst)
+        _edit(rows, "scopa", 1, "V04", SCAU5=9)      # any other item: missing -> whole score missing
+    write_ppmi(tmp_path, {1: {"sex": 0}}, patch=patch)
+    v = ppmi.load(tmp_path)["visits"].set_index("EVENT_ID")
+    assert v.loc["BL", "scopa"] == 21 - 1 + 3 + 1       # 21 items of 1, SCAU9 = 3, plus SCAU24 = 1
+    assert np.isnan(v.loc["V04", "scopa"])
+
+
+def test_years_between_uses_months():
+    later = pd.Series(pd.to_datetime(["2011-06-01", None, "2011-06-30"]))
+    earlier = pd.Series(pd.to_datetime(["2009-06-30", "2009-01-01", "2009-06-01"]))
+    out = ppmi.years_between(later, earlier)
+    assert out[0] == 2.0 and np.isnan(out[1]) and out[2] == 2.0
+
+
+def test_two_year_edge_of_diagnosis_rule(tmp_path):
+    write_ppmi(tmp_path, {1: {"sex": 0}, 9: {"sex": 0, "dx": "06/2009"}, 10: {"sex": 0, "dx": "05/2009"}})
+    data = ppmi.load(tmp_path)
+    assert sorted(data["patients"].index) == [1, 9]
+    assert data["patients"].loc[9, "years_dx_to_bl"] == 2.0
+
+
+def test_undated_visits_are_dropped_and_counted(tmp_path):
+    def patch(rows):
+        for key in rows:
+            for r in rows[key]:
+                if r["PATNO"] == 1 and r["EVENT_ID"] == "V06":
+                    r["INFODT"] = None
+    write_ppmi(tmp_path, {1: {"sex": 0}, 2: {"sex": 1}}, patch=patch)
+    data = ppmi.load(tmp_path)
+    assert data["n_undated_visits"] == 1
+    assert "V06" not in set(data["visits"].loc[data["visits"]["PATNO"] == 1, "EVENT_ID"])
+    assert data["patients"].loc[1, "n_visits"] == 4
+
+
+def test_followup_features(data_dir):
+    data = ppmi.load(data_dir)
+    subjects = np.array([1, 2, 999])
+    f = ppmi.followup_features(data["visits"], subjects, columns=["updrs1", "moca"])
+    assert f.shape == (3, 4)
+    assert np.allclose(f[0], [7, 2, 28, -2])           # updrs1 BL 3+4, V04 4+5; moca from screening
+    assert np.isnan(f[2]).all()
+    full = ppmi.followup_features(data["visits"], np.array([1, 2]))
+    assert full.shape == (2, 2 * len(C.BASELINE_PREDICTORS))
+    base = ppmi.baseline_features(data["visits"], np.array([1, 2]))
+    assert np.allclose(full[:, 0::2], base)

@@ -4,6 +4,17 @@ VERIFY THESE NAMES AGAINST YOUR OWN DOWNLOAD. PPMI renames files and sometimes c
 data cuts. Put the CSVs in your PPMI data folder OUTSIDE the repo (see src/paths.py) and run
     python -m src.data.check_data
 which lists every file and column it could not find. Then edit this file only.
+
+Everything marked "VERIFY" below (SCOPA-AUT codes, the 101 "unable to rate" code, valid ranges,
+event IDs and the month of each visit) was written from memory of the PPMI documentation and has
+NOT been checked against the PPMI data dictionary. Check each one before trusting a result.
+
+What the loader does with this file:
+  * per-item recoding (SCOPA_RECODE) and valid ranges ("valid_range") turn impossible values such
+    as 101 ("unable to rate") into missing before items are summed or averaged;
+  * the visit grid is every scheduled PPMI visit BL..V17, labelled in months since baseline;
+  * the Part III exam choice and the "untreated at baseline" rule use the treatment flag of ALL
+    exams of a visit, including the ON exam that is not used for the scores.
 """
 
 # ---- Files --------------------------------------------------------------------------------------
@@ -48,28 +59,51 @@ DROP_ON_ONLY_PART3 = True
 
 # ---- Outcomes (the 7 LTJMM / VaDER inputs of Hahnel et al.) -------------------------------------------
 # Each outcome combines (table, column) items by "sum" or "mean". Every item must be present for
-# the outcome to count, except items listed in "optional". "missing_codes" are treated as missing.
+# the outcome to count, except items listed in "optional". Cleaning, in this order, per item:
+#   "missing_codes"  values treated as missing (generic mechanism, unused at the moment)
+#   "recode"         {column: {code: new value or None (= missing)}}
+#   "valid_range"    (lo, hi) for all items, or {column: (lo, hi)}; values outside become missing
+#                    (VERIFY all ranges; PPMI uses 101 = "unable to rate" on some items)
 SCOPA_ITEMS = [f"SCAU{i}" for i in range(1, 22)]
 SCOPA_SEXUAL_ITEMS = ["SCAU22", "SCAU23", "SCAU24", "SCAU25"]   # 22-23 men only, 24-25 women only
+
+# !!! VERIFY !!! These SCOPA-AUT codes are recalled FROM MEMORY and MUST be checked against the PPMI
+# data dictionary before any result is trusted. Recalled meaning of code 9:
+#   SCAU8-SCAU13 (urinary): 9 = "uses a catheter" -> counted as 3 (worst)
+#   SCAU22-SCAU25 (sex-specific): 9 = not applicable -> missing
+#   every other item: 9 -> missing
+SCOPA_CATHETER_ITEMS = [f"SCAU{i}" for i in range(8, 14)]
+SCOPA_RECODE = {c: {9: (3 if c in SCOPA_CATHETER_ITEMS else None)}
+                for c in SCOPA_ITEMS + SCOPA_SEXUAL_ITEMS}
+
 OUTCOMES = {
-    "updrs1": {"items": [("updrs1_rater", "NP1RTOT"), ("updrs1_pq", "NP1PTOT")], "combine": "sum"},
-    "updrs2": {"items": [("updrs2", "NP2PTOT")], "combine": "sum"},
-    "updrs3": {"items": [("updrs3", "NP3TOT")], "combine": "sum"},
-    "updrs4": {"items": [("updrs4", "NP4TOT")], "combine": "sum"},
+    "updrs1": {"items": [("updrs1_rater", "NP1RTOT"), ("updrs1_pq", "NP1PTOT")], "combine": "sum",
+               "valid_range": {"NP1RTOT": (0, 24), "NP1PTOT": (0, 28)}},          # VERIFY
+    "updrs2": {"items": [("updrs2", "NP2PTOT")], "combine": "sum", "valid_range": (0, 52)},   # VERIFY
+    "updrs3": {"items": [("updrs3", "NP3TOT")], "combine": "sum", "valid_range": (0, 132)},  # VERIFY
+    "updrs4": {"items": [("updrs4", "NP4TOT")], "combine": "sum", "valid_range": (0, 24)},   # VERIFY
     # PIGD (Stebbins et al. 2013): mean of items 2.12, 2.13, 3.10, 3.11, 3.12
     "pigd": {"items": [("updrs2", "NP2WALK"), ("updrs2", "NP2FREZ"), ("updrs3", "NP3GAIT"),
-                       ("updrs3", "NP3FRZGT"), ("updrs3", "NP3PSTBL")], "combine": "mean"},
-    "moca": {"items": [("moca", "MCATOT")], "combine": "sum"},
-    # Check the SCOPA-AUT codebook: 9 marks "not applicable" on some items (treated as missing here).
+                       ("updrs3", "NP3FRZGT"), ("updrs3", "NP3PSTBL")], "combine": "mean",
+             "valid_range": (0, 4)},          # 101 = "unable to rate" -> missing (VERIFY)
+    "moca": {"items": [("moca", "MCATOT")], "combine": "sum", "valid_range": (0, 30)},       # VERIFY
     "scopa": {"items": [("scopa", c) for c in SCOPA_ITEMS + SCOPA_SEXUAL_ITEMS], "combine": "sum",
-              "optional": SCOPA_SEXUAL_ITEMS, "missing_codes": [9]},
+              "optional": SCOPA_SEXUAL_ITEMS, "recode": SCOPA_RECODE, "valid_range": (0, 3)},
 }
 OUTCOME_NAMES = list(OUTCOMES)
 BASELINE_PREDICTORS = ["updrs1", "updrs2", "updrs3", "pigd", "moca", "scopa"]   # Hahnel et al.
 
 # ---- Visits ------------------------------------------------------------------------------------------
 SCREENING_EVENT = "SC"     # used for baseline values not measured at BL (e.g. MoCA), as in Hahnel et al.
-VISIT_GRID = {"BL": 0, "V04": 1, "V06": 2, "V08": 3, "V10": 4}   # 5 annual visits; add "V12": 5 for 6
+# Hahnel et al. used all PPMI visits 2011-2020, not only annual ones. VISIT_GRID maps every scheduled
+# visit BL..V17 to MONTHS since baseline; the "grid" column of the visit tables holds these months.
+# VERIFY the event IDs and months against the PPMI visit schedule. Unscheduled and special visits
+# (U01..., ST, PW, RS1, ...) are left out on purpose. The dict order defines the column order of
+# ppmi.grid_arrays (T = len(VISIT_GRID)).
+VISIT_GRID = {"BL": 0, "V01": 3, "V02": 6, "V03": 9, "V04": 12, "V05": 18, "V06": 24, "V07": 30,
+              "V08": 36, "V09": 42, "V10": 48, "V11": 54, "V12": 60, "V13": 72, "V14": 84,
+              "V15": 96, "V16": 108, "V17": 120}
+FOLLOWUP_EVENT = "V04"     # the single follow-up visit (12 months) of the "baseline + one visit" predictors
 
 # ---- Cohort rules (Hahnel et al. 2024, Methods, "PPMI cohort") -------------------------------------------
 CRITERIA = {

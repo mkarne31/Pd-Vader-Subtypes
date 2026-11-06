@@ -6,7 +6,9 @@
 Run this in your own terminal, not through an AI tool: it reads individual-level PPMI data.
 
 Prints which files were found, which configured columns are missing, and (if everything needed is
-there) how many patients survive each inclusion rule. Prints counts only, never patient rows.
+there) how many patients survive each inclusion rule, how many undated visits were dropped, how many
+included patients have the follow-up visit, and how many items were blanked by recodes/valid ranges.
+Prints counts only, never patient rows.
 """
 import argparse
 
@@ -55,7 +57,13 @@ def main():
         print(f"  {n:6d}  {label}")
     p = data["patients"]
     print(f"\nIncluded: {len(p)} patients ({int(p['female'].sum())} women). Hahnel et al. 2024 had 409.")
-    print("\nAudit by visit and sex:")
+    print(f"\nScheduled visits dropped for lacking a visit date: {data['n_undated_visits']}")
+    n_v04 = int(data["visits"].loc[data["visits"][C.EVENT] == C.FOLLOWUP_EVENT, C.ID].nunique())
+    print(f"Included patients with a {C.FOLLOWUP_EVENT} visit: {n_v04} of {len(p)}")
+    print("Visit rows (all patients) where an item was set to missing by a recode or valid range:")
+    for name, n in data["n_item_nan"].items():
+        print(f"  {name:8s} {n}")
+    print("\nAudit by visit (months since baseline) and sex:")
     print(data["audit"].to_string(index=False))
 
 

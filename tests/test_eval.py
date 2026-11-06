@@ -54,7 +54,7 @@ def test_select_k_finds_two_groups():
         g = GaussianMixture(k, random_state=seed).fit(Xa[:, 0, :])
         return lambda Xb, Mb: g.predict(Xb[:, 0, :])
 
-    res = select_k(X, M, fit_predict, ks=(2, 3), n_splits=4, n_null=100)
+    res = select_k(X, M, fit_predict, ks=(2, 3), n_repeats=2, n_null=100)
     assert res["best_k"] == 2
 
 
@@ -133,7 +133,7 @@ def test_select_k_ignores_collapsed_judge():
     def collapsed(Xa, Ma, k, seed):
         return lambda Xb, Mb: np.zeros(len(Xb), int)
 
-    out = select_k(X, M, collapsed, ks=(2,), n_splits=4, n_null=10)
+    out = select_k(X, M, collapsed, ks=(2,), n_repeats=2, n_null=10)
     row = out["table"][0]
     assert row["n_failed_splits"] == 4
     assert np.isnan(row["ps_mean"])
@@ -154,3 +154,51 @@ def test_summary_json_has_no_nan():
     s = json.dumps(_jsonable({"a": np.float64("nan"), "b": float("nan"), "c": np.array([1.0, np.nan]),
                               "d": np.int64(3)}), allow_nan=False)
     assert json.loads(s) == {"a": None, "b": None, "c": [1.0, None], "d": 3}
+
+
+def test_select_k_evaluates_both_directions():
+    rng = np.random.default_rng(0)
+    pts = np.vstack([rng.normal(0, 0.3, (20, 2)), rng.normal(4, 0.3, (20, 2))])
+    X, M = pts[:, None, :], np.ones((40, 1, 2))
+    calls = {"fit": 0, "predict": 0}
+
+    def fit_predict(Xa, Ma, k, seed):
+        calls["fit"] += 1
+        g = GaussianMixture(k, random_state=seed).fit(Xa[:, 0, :])
+
+        def predict(Xb, Mb):
+            calls["predict"] += 1
+            return g.predict(Xb[:, 0, :])
+        return predict
+
+    out = select_k(X, M, fit_predict, ks=(2,), n_repeats=3, n_null=5)
+    row = out["table"][0]
+    assert row["n_splits_total"] == 6 and row["n_failed_splits"] == 0
+    assert calls["fit"] == 6                       # models on A and on B in each repeat
+    assert calls["predict"] == 12                  # 2 directions x (test model + judge) x 3 repeats
+
+
+def test_consensus_linkage_methods_give_k_groups():
+    rng = np.random.default_rng(4)
+    runs = [rng.integers(0, 3, 30) for _ in range(6)]
+    for method in ("complete", "average"):
+        assert len(np.unique(consensus_labels(runs, 4, method=method))) == 4
+
+
+def test_nested_cv_auc_random_forest():
+    rng = np.random.default_rng(5)
+    y = np.array([0] * 30 + [1] * 20)
+    Xb = rng.normal(0, 1, (50, 3)) + y[:, None] * 2.0
+    Xb[0, 0] = np.nan
+    res = nested_cv_auc(Xb, y, model="rf", outer_repeats=1, rf_params={"n_estimators": 20})
+    assert res["model"] == "rf" and res["params"]["n_estimators"] == 20
+    assert res["oof_prob"].shape == (50,) and res["n_folds"] == 5 and res["auc_mean"] > 0.8
+
+
+def test_nested_cv_auc_logistic_reports_chosen_c():
+    rng = np.random.default_rng(6)
+    y = np.array([0] * 30 + [1] * 20)
+    Xb = rng.normal(0, 1, (50, 3)) + y[:, None] * 2.0
+    res = nested_cv_auc(Xb, y, outer_repeats=1, inner_repeats=1)
+    assert res["model"] == "logistic" and len(res["params"]) == 5
+    assert res["oof_prob"].shape == (50,)

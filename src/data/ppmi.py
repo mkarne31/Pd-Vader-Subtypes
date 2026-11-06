@@ -3,10 +3,21 @@
     data = load(src.paths.data_dir())   # PPMI CSVs, kept OUTSIDE the repo (see src/paths.py)
     data["patients"]   one row per included patient, indexed by PATNO:
                        female (1 = woman), age_dx, dx_date, bl_date, years_dx_to_bl, hy_bl, n_visits
-    data["visits"]     one row per patient x annual visit: EVENT_ID, grid (0..T-1), visit_date,
-                       years_since_dx, years_since_bl, the 7 outcomes in raw units, hy, pd_state
+    data["visits"]     one row per patient x scheduled visit (BL..V17): EVENT_ID, grid (= months since
+                       baseline, see ppmi_config.VISIT_GRID), visit_date, years_since_dx,
+                       years_since_bl, the 7 outcomes in raw units, hy, pd_state
     data["long"]       (PATNO, grid, years_since_dx, outcome, value): the LTJMM input
     data["steps"]      patients left after each inclusion rule (counts only)
+    data["audit"]      counts and missingness by month and sex (counts only)
+    data["n_undated_visits"]  scheduled visits of included patients dropped for lacking a visit date
+    data["n_item_nan"]        per outcome: visit rows where an item was set to missing by a recode
+                              or valid range (all patients in the download; counts only)
+
+Cleaning: items go through the recode map and valid range of ppmi_config.OUTCOMES (e.g. 101 =
+"unable to rate" becomes missing, SCOPA-AUT code 9 is recoded per item). The Part III exam of a
+visit is chosen by select_part3_exam; the visit's treatment flag is the maximum over ALL its
+exams, including the ON exam that is not used for scores. Dates have month precision, so
+years_between does month arithmetic.
 
 File and column names live in ppmi_config.py. Check them with `python -m src.data.check_data`.
 """
@@ -63,11 +74,23 @@ def parse_date(values):
 
 
 def years_between(later, earlier):
-    return (pd.to_datetime(later) - pd.to_datetime(earlier)).dt.days / 365.25
+    """Years from `earlier` to `later` by month arithmetic (days are ignored: PPMI dates are MM/YYYY)."""
+    later, earlier = pd.to_datetime(later), pd.to_datetime(earlier)
+    months = (later.dt.year - earlier.dt.year) * 12 + (later.dt.month - earlier.dt.month)
+    return months / 12
 
 
 def select_part3_exam(df):
-    """Keep one Part III exam per visit: OFF or untreated first, then unknown state, then ON."""
+    """Keep one Part III exam per visit (PATNO, EVENT_ID).
+
+    Preference: OFF or untreated first, then unknown state, then ON. Ties within the same rank are
+    broken deterministically: the row with NP3TOT present, then the earlier INFODT, then the
+    original row order (stable sort). A visit that only has ON exams is kept as a row (so its date
+    and treatment flag survive) but with every Part III measurement set to missing when
+    DROP_ON_ONLY_PART3 is on. The kept row's PDTRTMNT is the max over ALL exams of the visit
+    (1 if any exam says treated, NaN only if every exam is missing it), so dropping the ON exam
+    cannot hide that the patient was treated.
+    """
     state = df[C.PD_STATE_COL].astype("string").str.strip().str.upper() if C.PD_STATE_COL in df else None
     treat = pd.to_numeric(df[C.PD_TREATMENT_COL], errors="coerce") if C.PD_TREATMENT_COL in df else None
     off = pd.Series(False, index=df.index)
@@ -78,11 +101,20 @@ def select_part3_exam(df):
     if treat is not None:
         off |= (treat == 0).fillna(False)
     rank = np.where(off, 0, np.where(on, 2, 1))
-    out = df.assign(_rank=rank).sort_values([C.ID, C.EVENT, "_rank"], kind="stable")
-    out = out.drop_duplicates([C.ID, C.EVENT], keep="first")
+    no_total = df["NP3TOT"].isna() if "NP3TOT" in df else pd.Series(False, index=df.index)
+    date = parse_date(df[C.DATE]).to_numpy() if C.DATE in df else np.full(len(df), np.datetime64("NaT"))
+    work = df.assign(_rank=rank, _no_total=no_total.to_numpy(), _date=date)
+    if treat is not None:
+        work["_visit_treat"] = treat.groupby([df[C.ID], df[C.EVENT]]).transform("max")
+    out = work.sort_values([C.ID, C.EVENT, "_rank", "_no_total", "_date"], kind="stable")
+    out = out.drop_duplicates([C.ID, C.EVENT], keep="first").copy()
+    if treat is not None:
+        out[C.PD_TREATMENT_COL] = out["_visit_treat"]
     if C.DROP_ON_ONLY_PART3:
-        out = out[out["_rank"] < 2]
-    return out.drop(columns="_rank")
+        keep_cols = [c for c in (C.ID, C.EVENT, C.DATE, C.PD_STATE_COL, C.PD_TREATMENT_COL) if c in out]
+        measure = [c for c in out.columns if c not in keep_cols and not c.startswith("_")]
+        out.loc[out["_rank"] == 2, measure] = np.nan
+    return out.drop(columns=[c for c in out.columns if c.startswith("_")])
 
 
 def build_visits(tables):
@@ -108,14 +140,29 @@ def build_visits(tables):
     v = pd.concat(frames, axis=1, join="outer")
 
     out = pd.DataFrame(index=v.index)
+    n_item_nan = {}
     for name, spec in C.OUTCOMES.items():
         cols = [f"{t}:{c}" for t, c in spec["items"]]
         required = [f"{t}:{c}" for t, c in spec["items"] if c not in spec.get("optional", [])]
         if any(c not in v.columns for c in required):
             out[name] = np.nan
+            n_item_nan[name] = 0
             continue
-        vals = v[[c for c in cols if c in v.columns]].apply(pd.to_numeric, errors="coerce")
-        vals = vals.mask(vals.isin(spec.get("missing_codes", [])))
+        raw = v[[c for c in cols if c in v.columns]].apply(pd.to_numeric, errors="coerce")
+        vals = raw.mask(raw.isin(spec.get("missing_codes", [])))
+        for col, mapping in spec.get("recode", {}).items():       # per-item recoding, then ranges
+            key = next((f"{t}:{c}" for t, c in spec["items"] if c == col), None)
+            if key in vals.columns:
+                for code, new in mapping.items():
+                    vals[key] = vals[key].mask(vals[key] == code, np.nan if new is None else new)
+        rng = spec.get("valid_range")
+        if rng is not None:
+            for t, c in spec["items"]:
+                key = f"{t}:{c}"
+                lo, hi = rng[c] if isinstance(rng, dict) else rng
+                if key in vals.columns:
+                    vals[key] = vals[key].mask((vals[key] < lo) | (vals[key] > hi))
+        n_item_nan[name] = int((raw.notna() & vals.isna()).any(axis=1).sum())
         complete = vals[required].notna().all(axis=1)
         agg = vals.sum(axis=1, min_count=1) if spec["combine"] == "sum" else vals.mean(axis=1)
         out[name] = agg.where(complete)
@@ -128,7 +175,9 @@ def build_visits(tables):
     out["pd_state"] = v.get(f"updrs3:{C.PD_STATE_COL}")
     out["pd_treatment"] = pd.to_numeric(v.get(f"updrs3:{C.PD_TREATMENT_COL}"), errors="coerce")
     out["hy"] = out["hy"].mask(out["hy"] > 5)        # 101 etc. = unable to rate
-    return out.reset_index()
+    out = out.reset_index()
+    out.attrs["n_item_nan"] = n_item_nan
+    return out
 
 
 def screening_fallback(visits, columns):
@@ -192,21 +241,28 @@ def select_cohort(patients, visits, criteria=None):
     grid = grid_visits(visits, p.set_index(C.ID), cr)
     n_visits = grid.groupby(C.ID).size()
     p["n_visits"] = p[C.ID].map(n_visits).fillna(0).astype(int)
-    step(f">= {cr['min_visits']} annual visits with data", p["n_visits"] >= cr["min_visits"])
+    step(f">= {cr['min_visits']} visits with data", p["n_visits"] >= cr["min_visits"])
     p["age_dx"] = years_between(p["dx_date"], p["birth_date"])
     return p.set_index(C.ID), steps
 
 
 def grid_visits(visits, patients, criteria=None):
-    """Annual visits (VISIT_GRID) of the given patients with time variables; drops empty visits."""
+    """Scheduled visits (VISIT_GRID) of the given patients with time variables; drops empty visits.
+
+    Visits without a visit_date are dropped first (they cannot be placed in time); their number is
+    stored in the result's .attrs["n_undated_visits"]. "grid" is months since baseline.
+    """
     cr = {**C.CRITERIA, **(criteria or {})}
     v = visits[visits[C.EVENT].isin(C.VISIT_GRID) & visits[C.ID].isin(patients.index)].copy()
-    v = v[v["visit_date"].isna() | (v["visit_date"] <= pd.Timestamp(cr["max_visit_date"]))]
+    n_undated = int(v["visit_date"].isna().sum())
+    v = v[v["visit_date"].notna() & (v["visit_date"] <= pd.Timestamp(cr["max_visit_date"]))]
     v = v[v[C.OUTCOME_NAMES].notna().any(axis=1)]
     v["grid"] = v[C.EVENT].map(C.VISIT_GRID).astype(int)
     v["years_since_dx"] = years_between(v["visit_date"], v[C.ID].map(patients["dx_date"]))
     v["years_since_bl"] = years_between(v["visit_date"], v[C.ID].map(patients["bl_date"]))
-    return v.sort_values([C.ID, "grid"]).reset_index(drop=True)
+    v = v.sort_values([C.ID, "grid"]).reset_index(drop=True)
+    v.attrs["n_undated_visits"] = n_undated
+    return v
 
 
 def to_long(visits):
@@ -217,12 +273,18 @@ def to_long(visits):
 
 
 def grid_arrays(visits, subjects, n_steps=None):
-    """(N, T) years since diagnosis per grid visit (NaN if missing) and the 0/1 visit mask."""
+    """(N, T) years since diagnosis per scheduled visit (NaN if missing) and the 0/1 visit mask.
+
+    Column j is the j-th event of ppmi_config.VISIT_GRID (BL, V01, ..., V17); T = len(VISIT_GRID).
+    """
     T = n_steps or len(C.VISIT_GRID)
+    col = {ev: j for j, ev in enumerate(C.VISIT_GRID)}
     pos = {p: i for i, p in enumerate(subjects)}
     t = np.full((len(subjects), T), np.nan)
-    v = visits[visits[C.ID].isin(pos)]
-    t[v[C.ID].map(pos).to_numpy(), v["grid"].to_numpy()] = v["years_since_dx"].to_numpy()
+    v = visits[visits[C.ID].isin(pos) & visits[C.EVENT].isin(col)]
+    j = v[C.EVENT].map(col).to_numpy()
+    ok = j < T
+    t[v[C.ID].map(pos).to_numpy()[ok], j[ok]] = v["years_since_dx"].to_numpy()[ok]
     return t, (~np.isnan(t)).astype(float)
 
 
@@ -233,12 +295,27 @@ def baseline_features(visits, subjects, columns=None):
     return bl.reindex(subjects)[columns].to_numpy(dtype=float)
 
 
+def followup_features(visits, subjects, columns=None, event=C.FOLLOWUP_EVENT):
+    """Hahnel's "baseline + one follow-up visit" predictors: (N, 2F) in the order
+    [f1, d1, f2, d2, ...] where f = baseline value and d = value at `event` minus baseline
+    (NaN if either is missing, or if the patient has no such visit)."""
+    columns = columns or C.BASELINE_PREDICTORS
+    base = baseline_features(visits, subjects, columns)
+    fu = visits[visits[C.EVENT] == event].drop_duplicates(C.ID).set_index(C.ID)
+    follow = fu.reindex(subjects)[columns].to_numpy(dtype=float)
+    out = np.empty((len(base), 2 * len(columns)))
+    out[:, 0::2] = base
+    out[:, 1::2] = follow - base
+    return out
+
+
 def audit(patients, visits):
-    """Counts and missingness by sex and visit (aggregate numbers only)."""
+    """Counts and missingness by sex and visit (aggregate numbers only). "visit" = months since baseline."""
     v = visits.merge(patients[["female"]], left_on=C.ID, right_index=True)
     rows = []
     for (g, female), d in v.groupby(["grid", "female"]):
-        row = {"visit": int(g), "sex": "women" if female == 1 else "men", "patients": int(d[C.ID].nunique())}
+        row = {"visit": int(g), "event": d[C.EVENT].iloc[0], "sex": "women" if female == 1 else "men",
+               "patients": int(d[C.ID].nunique())}
         for o in C.OUTCOME_NAMES:
             row[f"missing_{o}_%"] = round(100 * d[o].isna().mean(), 1)
         rows.append(row)
@@ -247,8 +324,11 @@ def audit(patients, visits):
 
 def load(data_dir, criteria=None):
     tables = load_tables(data_dir)
-    visits_all = screening_fallback(build_visits(tables), C.OUTCOME_NAMES + ["hy"])
+    raw = build_visits(tables)
+    n_item_nan = dict(raw.attrs.get("n_item_nan", {}))
+    visits_all = screening_fallback(raw, C.OUTCOME_NAMES + ["hy"])
     patients, steps = select_cohort(build_patients(tables), visits_all, criteria)
     visits = grid_visits(visits_all, patients, criteria)
     return {"patients": patients, "visits": visits, "long": to_long(visits), "steps": steps,
-            "audit": audit(patients, visits)}
+            "audit": audit(patients, visits), "n_undated_visits": visits.attrs["n_undated_visits"],
+            "n_item_nan": n_item_nan}

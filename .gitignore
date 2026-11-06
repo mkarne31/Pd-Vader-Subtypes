@@ -219,18 +219,23 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# PPMI data: never commit (data use agreement)
-/data/
+# PPMI data: never commit (data use agreement). "data/" matches at any depth; src/data/ is code.
+data/
+!src/data/
+PPMI/
+results/
+checkpoints/
+build/
 *.csv
 *.xlsx
 *.xls
 *.parquet
+*.feather
 *.pkl
 *.npy
 *.npz
-
-# Model checkpoints and results built from real data
-checkpoints/
+*.rdata
+*.RData
 *.pt
 *.pth
-results/
+*.ckpt

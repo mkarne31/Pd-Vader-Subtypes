@@ -12,14 +12,16 @@ Training happens in two phases, as in the original:
   1) pretrain as a plain autoencoder (reconstruction loss only)
   2) fit a diagonal Gaussian mixture on the latent means to initialise the prior, then train the full loss
 
-Matched to the original code:
+Matched to the original code (and to Hahnel et al.'s settings via fit() defaults):
   - learned imputation values per (visit, feature), initialised at the observed means of the training data
   - Adam with gradient-norm clipping at 5.0
-  - mixture-prior initialisation with GaussianMixture(reg_covar=1e-4)
+  - mixture-prior initialisation with GaussianMixture(reg_covar=1e-4) after a pretraining phase
+  - no KL warm-up by default (warmup=0); 10 pretrain + 50 training epochs
+  - early stopping on the relative change of the epoch loss (ratio 0.03 over a window of 8 epochs)
 Intentional differences (listed in the proposal):
   - the latent code is fed to the decoder LSTM at every time step (original: as the LSTM initial state)
   - standard LSTM cells (original: peephole LSTM)
-  - optional KL warm-up (original: none); set warmup=0 to switch it off
+  - optional KL warm-up (original: none); off by default, enable with warmup=N epochs
   - missing-data re-weighting of the reconstruction loss is per patient (original: per batch)
 
 PROGNOSIS WARNING: predict() reads the whole trajectory. Never use it to "predict" the future of a
@@ -135,9 +137,16 @@ def _tensors(X, M, sex):
 
 
 def fit(X, M, sex=None, n_clusters=2, latent_dim=2, hidden=32, cond=False,
-        pretrain_epochs=50, epochs=100, lr=1e-3, batch=64, seed=0, warmup=30,
-        clip_norm=5.0, verbose=False):
-    """Train VaDER on (X, M). All preprocessing must already be fit on these patients only."""
+        pretrain_epochs=10, epochs=50, lr=1e-3, batch=64, seed=0, warmup=0,
+        clip_norm=5.0, verbose=False, early_stopping=(0.03, 8)):
+    """Train VaDER on (X, M). All preprocessing must already be fit on these patients only.
+
+    Defaults follow Hahnel et al. 2024 (10 pretrain epochs, 50 epochs, no KL warm-up).
+    early_stopping=(ratio, window): after each phase-2 epoch compute r = |loss_e - loss_{e-1}| / loss_e;
+    once `window` values of r exist, stop when their mean over the last `window` epochs is < ratio.
+    None disables it. The returned model has `n_epochs_trained` (phase-2 epochs run) and
+    `loss_history` (mean training loss per phase-2 epoch).
+    """
     torch.manual_seed(seed)
     np.random.seed(seed)
     model = VaDER(X.shape[2], X.shape[1], n_clusters, latent_dim, hidden, cond,
@@ -188,6 +197,7 @@ def fit(X, M, sex=None, n_clusters=2, latent_dim=2, hidden=32, cond=False,
 
     # Phase 2: full VaDER loss
     opt = torch.optim.Adam(model.parameters(), lr=lr)
+    history, rel = [], []
     for ep in range(epochs):
         # KL warm-up: weight rises from 0 to 1 over the first `warmup` epochs
         beta = min(1.0, (ep + 1) / warmup) if warmup else 1.0
@@ -197,8 +207,16 @@ def fit(X, M, sex=None, n_clusters=2, latent_dim=2, hidden=32, cond=False,
             loss = model.recon_loss(xhat, x, m) + beta * model.kl_loss(mu, logvar, z)
             step(opt, loss)
             total += loss.item() * len(x)
+        history.append(total / n)
         if verbose and ep % 20 == 0:
             print(f"epoch {ep:3d}  loss {total / n:.3f}")
+        if early_stopping is not None and len(history) > 1:
+            ratio, window = early_stopping
+            rel.append(abs(history[-1] - history[-2]) / max(abs(history[-1]), 1e-12))
+            if len(rel) >= window and float(np.mean(rel[-window:])) < ratio:
+                break
+    model.n_epochs_trained = len(history)
+    model.loss_history = history
 
     # residual SD per feature on observed entries (for noisy synthetic samples)
     with torch.no_grad():
