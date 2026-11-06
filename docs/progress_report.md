@@ -17,6 +17,9 @@ done with Claude Code. For the current state and what to do next, start with [`h
     `lightweight-hahnel` (section 6).
   - *Update 5 Nov:* the pipeline is now the "lightweight Hähnel" version (section 9). The PPMI file names and coding
     rules are still unchecked against the data dictionary.
+  - *Update 6 Nov:* the code ran on the real PPMI download (section 10). All file and column names were found as
+    configured; the cohort is 402 patients (Hähnel: 409); `--quick` ran end to end in 20 minutes. The light MCMC run
+    was started at 03:20 on 6 Nov and the full run follows; no real results yet.
 
 ## 2. Proposal changes (`docs/proposal/`)
 
@@ -67,9 +70,9 @@ The full steps are in the main `README.md`. Run steps 2–4 in your own terminal
    python -m src.pipelines.rq1_reproduce [--quick] [--k K] [--search N] [--rf] [--ltjmm {hahnel,light}]
                                          [--refit-ltjmm] [--seed S] [--data-dir DIR] [--out DIR]
    ```
-   - default: full Hähnel MCMC (4 chains × 25,000 iterations, about 7.5 h on a 10-core laptop, measured on made-up data at
+   - default: full Hähnel MCMC (4 chains × 25,000 iterations, 8–14 h on a 10-core MacBook, timed on PPMI; see section 10, not
      PPMI size) → `$PPMI_RESULTS_DIR/rq1`
-   - `--ltjmm light`: 4 chains × 5,000 iterations (~1.5 h); the R-hat < 1.05 check says whether it was enough →
+   - `--ltjmm light`: 4 chains × 5,000 iterations (~2–3 h); the R-hat < 1.05 check says whether it was enough →
      `$PPMI_RESULTS_DIR/rq1_light`
    - `--search N`: N random settings per K over Hähnel's grid (~2 s per fit) instead of the published settings;
      `--rf`: also random forest; `--k`: fix K; `--refit-ltjmm`: ignore the cached LTJMM fit (reused only if the data
@@ -103,9 +106,11 @@ The full steps are in the main `README.md`. Run steps 2–4 in your own terminal
 ### Not yet verified
 - ~~The Stan model has never been compiled or run.~~ *Update 3 Nov:* CmdStan is installed, and the model compiles and
   recovers known slopes on simulated data (`python -m pytest tests/test_ltjmm.py -k fit`).
-- **The PPMI file and column names are unchecked.** `check_data` will show what is missing.
+- ~~The PPMI file and column names are unchecked.~~ *Update 6 Nov:* all found on the 03 Nov 2026 data cut (section 10).
+  The coding rules (SCOPA-AUT 9, code 101, valid ranges, PAG_NAME) are still not checked against the data dictionary.
 - **The full LTJMM run time.** *Update 3 Nov:* on made-up data at PPMI size, 600 iterations took 11 min on a 10-core Mac,
-  so a full fit is roughly 7.5 hours. Confirm on real data. The `--ltjmm light` option (4 × 5,000) is about 1.5 hours.
+  so a full fit is roughly 7.5 hours. *Update 6 Nov, on PPMI:* 2 chains × 600 iterations took 19.6 min, so the full fit
+  (4 × 25,000) is **8–14 hours** on the MacBook and `--ltjmm light` (4 × 5,000) about **2–3 hours**.
 
 ### Code review findings (all fixed on branch `lightweight-hahnel`, 5 Nov)
 The review read every change on the branch and ran small examples. Issues 2, 3 and 6 rely on PPMI coding rules recalled
@@ -139,7 +144,8 @@ Still open: the PPMI coding rules behind issues 2, 3 and 6 come from memory. Che
 - **Bootstrap stability.** The proposal measures stability over seeds *and* patient bootstrap resamples; the code does seeds only so far.
 - **RQ3:** biomarkers (SAA, NfL, Aβ42, p-tau) by subtype × sex.
 - **RQ4:** rule-based subtypes.
-- **Run on real PPMI data**, including the reproduction criteria check (`handoff.md` section 7).
+- **Results on real PPMI data.** The light and full runs are in progress (section 10); the reproduction criteria check
+  (`handoff.md` section 7) and the write-up come after.
 - **Other:** reporting medication (LEDD), the synthetic-data check of which sex gaps are detectable, the generative-quality
   evaluation, and SexVaDER (stretch goal).
 
@@ -159,7 +165,7 @@ Still open: the PPMI coding rules behind issues 2, 3 and 6 come from memory. Che
 pipeline script and its test were then rewritten for them.*
 
 **Why.** The team is now one student. Hähnel et al.'s full search (360 settings × 20 repeats) costs about 30 CPU-hours,
-and the LTJMM fit alone is about 7.5 hours. We keep the same steps and drop the parts that cost most and add least to a
+and the LTJMM fit alone is 8–14 hours on a laptop. We keep the same steps and drop the parts that cost most and add least to a
 reproduction.
 
 ### Hähnel → ours
@@ -177,7 +183,7 @@ reproduction.
 | LTJMM seed | 1 | 1 | |
 | LTJMM outcome order | alphabetical (ltjmm R package) | Same: moca, pigd, scopa, updrs1, updrs2, updrs3, updrs4 (matched). The sum-to-zero intercept constraint falls on the last, UPDRS IV | Match their code |
 | Visits | n/a | All scheduled PPMI visits BL–V17 through 2020 feed the LTJMM, grid = months since baseline | Our choice |
-| LTJMM MCMC | 4 chains × 25,000 iterations | Default the same. `--ltjmm light`: 4 × 5,000 (~1.5 h), checked by R-hat < 1.05 | Same-day option |
+| LTJMM MCMC | 4 chains × 25,000 iterations | Default the same. `--ltjmm light`: 4 × 5,000 (~2–3 h), checked by R-hat < 1.05 | Same-day option |
 
 ### Reproduction targets and criteria
 Targets from the paper: 409 patients, K = 2, fast 74 / slow 335 (18%), 73.0% men in fast vs 65.4% in slow, baseline AUC
@@ -186,8 +192,60 @@ block with ours next to these. The proposed criteria for "reproduced" are in `ha
 reported as "not reproduced" with the number.
 
 ### Still to verify
-File and column names, SCOPA-AUT code 9 recoding, code 101 on the PIGD items, item valid ranges, and event IDs V01–V17
-with their months: all against the PPMI data dictionary.
+~~File and column names~~ (verified 6 Nov, section 10). SCOPA-AUT code 9 recoding, code 101 on the PIGD items, item
+valid ranges, `PAG_NAME` values, and event IDs V01–V17 with their months: against the PPMI data dictionary
+(`Code_List_-__Annotated__03Nov2026.csv` in the download).
+
+## 10. First runs on real PPMI data (6 November 2026)
+
+**Data.** PPMI study-data cut of **03 November 2026**, downloaded by Vikram, kept outside the repo. All ten tables and
+every configured column were found with the file patterns and column names as written in `src/data/ppmi_config.py`
+(nothing had to be renamed). The download also contains PPMI's annotated code list and the Data User Guide.
+
+**Cohort audit** (`python -m src.data.check_data`, counts only):
+
+| Rule | Patients left |
+|---|---|
+| Participants in the download | 9,451 |
+| PD cohort | 2,270 |
+| Has a baseline visit | 1,800 |
+| Baseline between 2010-01-01 and 2013-12-31 | 432 |
+| Diagnosis ≤ 2 years before baseline | 420 |
+| Hoehn & Yahr ≤ 2 at baseline | 418 |
+| Untreated at baseline | 418 |
+| Age > 30; sex recorded | 418 |
+| ≥ 2 visits with data | **402** (135 women) |
+
+Hähnel et al. had 409. We accept the 7-patient gap: PPMI has re-classified some participants since their 2020–21
+download, and the exact rules they used for "at least one additional visit" are not published. Other counts: 354 of the
+402 have a V04 (year-1) visit; 10 visits have Part III exams that still tie after every tie-break; 1 duplicate visit row.
+
+**Missingness pattern** (from the audit by visit; percentages, no small cells): Part III and PIGD are missing at 15–30 %
+of the annual visits from V04 on. That is the OFF-only rule: a treated patient whose visit has only an ON-state exam gets
+no Part III for that visit. We keep the rule (mixing ON scores in would make patients look like they improve when they
+start medication). `DROP_ON_ONLY_PART3 = False` is available as a sensitivity check. The semiannual visits (V05, V07,
+V09, V11) have Parts I–II but mostly no Part III, MoCA or SCOPA-AUT (remote/questionnaire visits); LTJMM simply has fewer
+rows there. Part IV is 100 % missing at baseline and decreases afterwards, as Hähnel noted. MoCA is complete at baseline
+through the screening-visit fallback. The large "items set to missing" count for SCOPA-AUT is the sex-specific items
+(code 9 = not applicable) on men's visits, as expected.
+
+**Crash check** (`--quick`, 20 min): the whole pipeline ran end to end on the real data and wrote every output file.
+The quick LTJMM (2 chains × 600 iterations) already converged (R-hat 1.04 over all parameters, 0 divergences); the
+`lkj_corr_cholesky` messages Stan prints during warm-up are rejected proposals, not errors. The quick run's VaDER and K
+numbers are **not results** (10 training epochs, 4 splits, 20 permutations): it chose K = 3 with a "fast" cluster of
+two-thirds of the cohort and K = 2 scored below its null, which is what an untrained model looks like.
+
+**Timing on the MacBook (10 cores):** 2 chains × 600 iterations = 19.6 min, so the full Hähnel MCMC is **8–14 h** and
+`--ltjmm light` **2–3 h**. Stan runs one chain per core and cannot use GPUs, so a cluster (PSC Bridges-2, the ECE
+servers) or the home desktop (Ryzen 5 1600X, 1.5–2× slower per core) does not shorten a single fit; they only help for
+many fits at once (RQ2) or as always-on machines.
+
+**Runs started.** `--ltjmm light` at 03:20 on 6 Nov → `$PPMI_RESULTS_DIR/rq1_light/`; the full run follows →
+`$PPMI_RESULTS_DIR/rq1/`. With the LTJMM fit cached, every VaDER-side rerun (`--k 2`, `--search 24`, `--rf`) takes
+minutes. If K ≠ 2 is chosen, a forced `--k 2` run is reported alongside it for comparability with Hähnel.
+
+**Data use.** The counts above are aggregates. Whether such numbers may be pasted into an AI tool is still the open
+question for the instructor (handoff, section 1); no patient-level file has left the data folder.
 
 ## Commits
 
@@ -202,3 +260,5 @@ with their months: all against the PPMI data dictionary.
 | `86bc4b1` | Tests, setup instructions, `.gitignore` update |
 | `2843594` | Evaluation bugs 7, 9, 12 fixed (Maitreyee) |
 | `b68b2bf` | Data, LTJMM, VaDER and evaluation matched to Hähnel (lightweight) |
+| `7ca4836` | RQ1 pipeline rewritten; docs updated |
+| `8746aa6` | Review fixes (cache fingerprint, R-hat over all parameters, exam ties, K selection) |

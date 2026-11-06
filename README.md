@@ -45,17 +45,17 @@ Run these in your own terminal, never through Claude Code or another AI tool (se
 3. Crash check, then the real run:
    ```bash
    python -m src.pipelines.rq1_reproduce --quick                  # ~15 min, results not meaningful -> rq1_quick
-   python -m src.pipelines.rq1_reproduce                          # full Hahnel MCMC, ~7.5 h -> rq1
-   python -m src.pipelines.rq1_reproduce --ltjmm light            # shorter MCMC, ~1.5 h -> rq1_light
+   python -m src.pipelines.rq1_reproduce                          # full Hahnel MCMC, 8-14 h -> rq1
+   python -m src.pipelines.rq1_reproduce --ltjmm light            # shorter MCMC, ~2-3 h -> rq1_light
    ```
    Full command line:
    ```
    python -m src.pipelines.rq1_reproduce [--quick] [--k K] [--search N] [--rf] [--ltjmm {hahnel,light}]
                                          [--refit-ltjmm] [--seed S] [--data-dir DIR] [--out DIR]
    ```
-   - `--ltjmm hahnel` (default): 4 chains x 25,000 iterations, about 7.5 h on a 10-core laptop (measured on made-up
-     data at PPMI size, not on PPMI).
-   - `--ltjmm light`: 4 chains x 5,000 iterations, about 1.5 h. The R-hat < 1.05 check in the output says whether
+   - `--ltjmm hahnel` (default): 4 chains x 25,000 iterations, 8-14 h on a 10-core MacBook (timed on PPMI: 600
+     iterations per chain took about 19 min).
+   - `--ltjmm light`: 4 chains x 5,000 iterations, about 2-3 h. The R-hat < 1.05 check in the output says whether
      it was enough.
    - `--search N`: small random hyperparameter search (N settings per K over Hahnel's grid, about 2 s per fit)
      instead of the published settings. `--rf`: also fit a random forest. `--k K`: fix K instead of choosing it (K must be at least 2).

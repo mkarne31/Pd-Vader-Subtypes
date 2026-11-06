@@ -40,7 +40,7 @@ Once you have your own PPMI download, run these in a plain terminal:
 export PPMI_DATA_DIR=~/PPMI/data PPMI_RESULTS_DIR=~/PPMI/results   # put these in ~/.zshrc or ~/.bashrc
 python -m src.data.check_data                 # missing files and columns, patients left after each cohort rule
 python -m src.pipelines.rq1_reproduce --quick # crash check, ~15 min
-python -m src.pipelines.rq1_reproduce         # real run, ~7.5 h (add --ltjmm light for ~1.5 h)
+python -m src.pipelines.rq1_reproduce         # real run, 8-14 h on the MacBook (add --ltjmm light for ~2-3 h)
 ```
 
 ## 3. What exists
@@ -60,13 +60,14 @@ The proposal (revised to address the feedback) is in `docs/proposal/`.
   - every module
   - the Stan model, which compiles and recovers known slopes
   - the whole RQ1 pipeline end to end on fake PPMI-format files
-- **Not verified:**
-  - the PPMI file and column names, which come from memory, not a real download
-  - whether our cohort comes out at Hähnel's 409 patients
-  - anything on real data
-- **LTJMM speed** (made-up data at PPMI size, 10-core Mac): about **7.5 hours** for Hähnel's 4 chains x 25,000
-  iterations, about 1.5 hours for `--ltjmm light` (4 x 5,000). Not yet timed on PPMI.
-  - The `--quick` run's LTJMM fit does not converge. It is a crash check only.
+- **Verified on the real PPMI download (03 Nov 2026 cut, 6 Nov):** all file and column names; the cohort comes out at
+  402 patients (Hähnel: 409); `--quick` runs end to end. Details in `progress_report.md` section 10.
+- **Not verified:** the coding rules (SCOPA-AUT 9, code 101, valid ranges, `PAG_NAME`) against the data dictionary;
+  any real result (the light and full runs were started on 6 Nov).
+- **LTJMM speed on PPMI** (10-core MacBook): 2 chains x 600 iterations = 19.6 min, so **8-14 hours** for Hähnel's
+  4 chains x 25,000 iterations and **2-3 hours** for `--ltjmm light` (4 x 5,000). Stan uses one core per chain and no
+  GPU, so a cluster does not shorten a single fit.
+  - The `--quick` run's VaDER numbers are meaningless (10 epochs). It is a crash check only.
 
 ## 5. Compute
 - **A laptop is enough** for VaDER (seconds per fit) and for one overnight LTJMM fit.
@@ -150,8 +151,9 @@ All data commands in a plain terminal (not Claude Code).
    - Event IDs V01-V17 and their months since baseline.
    - SEX coding (0 = female in current PPMI).
 4. **Crash check.** `python -m src.pipelines.rq1_reproduce --quick` (~15 min).
-5. **Full run.** `python -m src.pipelines.rq1_reproduce` (~7.5 h, start it in the morning or overnight). If time is
-   short, use `--ltjmm light` (~1.5 h) and look at the R-hat lines in the output (`rhat_max_population`, `rhat_max_all`).
+5. **Full run.** `python -m src.pipelines.rq1_reproduce` (8-14 h on the MacBook: start it overnight, plugged in, lid
+   open, or `sudo pmset -a disablesleep 1`; prefix with `nohup ... &` so a closed terminal does not kill it). If time is
+   short, use `--ltjmm light` (~2-3 h) and look at the R-hat lines in the output (`rhat_max_population`, `rhat_max_all`).
    R-hat covers all parameters, including the per-patient time shifts, intercepts and slopes; `rhat_ok` uses the maximum
    over all. Stan's raw draws go to `$PPMI_RESULTS_DIR/<run>/stan_csv/` (patient level: never share).
 6. **Read** the `"comparison"` block at the end of `$PPMI_RESULTS_DIR/rq1/summary.json` (or `rq1_light`) against the
