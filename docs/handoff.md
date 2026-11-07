@@ -2,7 +2,7 @@
 
 *5 November 2026. Start here. The details are in [`progress_report.md`](progress_report.md).*
 
-The project is now one student (Vikram) working with Claude Code. Meilin and Maitreyee are no longer contributing.
+The project is now one student (Vikram) working with Claude Code. 
 
 ## In short
 - **Built:** the RQ1 pipeline (reproduce Hähnel et al. 2024), in a "lightweight" form (see section 6). It is tested on
