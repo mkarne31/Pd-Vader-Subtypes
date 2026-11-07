@@ -1,0 +1,22 @@
+\section{Limitations}
+\label{sec:limitations}
+
+\begin{itemize}
+\item \textbf{Power.} 135 women (48 in the fast subtype) give bootstrap half-widths of about 0.12 AUC, wider than the
+  $\pm 0.10$ margin, so a prediction gap of the observed size can be neither confirmed nor ruled out
+  (\Cref{sec:power}).
+\item \textbf{Boundary of the fast subtype.} Its size depends on VaDER's hyperparameters (39\,\% under the published
+  settings, 15\,\% as the top of a three-cluster solution under searched settings); we report both rather than pick.
+\item \textbf{Lightweight reproduction.} Published hyperparameters or a 24-setting search instead of the original
+  360-setting search; no XGBoost; a PyTorch VaDER that differs from the original TensorFlow code in minor
+  architectural details.
+\item \textbf{Stability over seeds only} so far; stability over patient bootstrap resamples is pending.
+\item \textbf{Regularisation at the grid edge.} The inner cross-validation chose the strongest regularisation
+  ($\lambda = 1000$) in most folds; AUC is a ranking measure and is little affected, but the grid should be extended.
+\item \textbf{OFF-state Part~III only.} Visits with only an ON-state exam contribute no Part~III (15--30\,\% of annual
+  visits from year~1); a sensitivity switch exists but has not been run.
+\item \textbf{Reproduction metrics are not prognosis.} The AUCs in \Cref{sec:experiments} use labels from the
+  full-cohort fit; the leakage-free test (RQ2) is implemented but its results are pending.
+\item \textbf{Data version and data use.} Results are specific to the 03~November~2026 PPMI cut; all reported numbers
+  are cohort-level aggregates, and no patient-level output leaves the data folder.
+\end{itemize}

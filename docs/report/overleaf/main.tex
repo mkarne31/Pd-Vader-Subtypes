@@ -1,0 +1,41 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{amsmath}
+\usepackage{multirow}
+\usepackage[numbers]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cleveref}
+
+% ---------------------------------------------------------------------------------------------------
+% Midterm report scaffold. Sections follow the course outline:
+%   Introduction/Motivation, Related Work/Background, Methodology, Experiments, Analysis/Ablations,
+%   Timeline (midterm), Limitations.
+% experiments.tex and analysis.tex are drafted from the results in the repo (docs/rq1_results.md);
+% introduction/related/methodology/limitations are stubs to fill from docs/proposal/sec/*.tex.
+% Figures: fig_*.pdf (built by docs/report/figures/make_figures.py). Bibliography: ref.bib (from the proposal).
+% ---------------------------------------------------------------------------------------------------
+
+\newcommand{\method}{SexVaDER}
+
+\title{Midterm Report: Are Data-Driven Parkinson's Disease Progression Subtypes Equally Reliable for Women and Men?}
+\author{Vikram Mani}
+\date{November 2026}
+
+\begin{document}
+\maketitle
+
+\input{introduction}
+\input{related}
+\input{methodology}
+\input{experiments}
+\input{analysis}
+\input{timeline}
+\input{limitations}
+
+\bibliographystyle{plainnat}
+\bibliography{ref}
+
+\end{document}

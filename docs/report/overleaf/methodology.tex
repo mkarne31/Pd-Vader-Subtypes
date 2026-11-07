@@ -1,0 +1,14 @@
+\section{Methodology}
+\label{sec:method}
+
+% TODO: adapt from docs/proposal/sec/030method.tex and 040evaluation.tex (research questions, pipeline, evaluation).
+% What changed since the proposal (say so briefly here or in Experiments):
+%  - Lightweight reproduction: Hähnel et al.'s published final hyperparameters instead of their 360-setting search
+%    (a 24-setting search is run as a sensitivity analysis); logistic regression + random forest instead of three
+%    predictors; our PyTorch VaDER (standard LSTM, latent code fed to the decoder at every step, early stopping).
+%  - LTJMM in Stan via CmdStanPy; full (4 x 25,000) and light (4 x 5,000) MCMC settings.
+%  - VaDER input = LTJMM predictions at -10, 0, +10 years on the common timescale (as in the published code).
+%  - Reproduction criteria fixed before the first run (listed in Experiments).
+%  - Team of one; no AI tool is applied to PPMI data (data use agreement); laptop compute, no cloud.
+% Keep the research questions numbered as in the revised proposal: RQ1 reproduction + reliability by sex,
+% RQ2 leakage-free prognosis, RQ3 biomarkers, RQ4 rule-based comparison.
