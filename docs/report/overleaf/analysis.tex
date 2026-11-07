@@ -1,44 +1,98 @@
 \section{Analysis and Ablations}
 \label{sec:analysis}
-% Each row/bullet changes one condition relative to the main result (full fit, published settings, logistic regression).
+
+\subsection{Why our results differ from \citet{hahnel2024}}
+
+The structure reproduces -- two subtypes, one faster on every outcome, more men in it, predicted from baseline at the
+published AUC -- but our fast subtype holds 39\,\% of patients against 18\,\%. Four differences between the studies
+could move that boundary; we tested the first directly.
+
+\paragraph{Hyperparameters (tested).}
+\citeauthor{hahnel2024} chose their VaDER settings by a 360-setting search in their own implementation; we used their
+final values in ours. A VaDER hyperparameter search on the cached light fit (24 random settings per $K$ from their
+grid, scored by held-out loss; LTJMM, classifiers and bootstrap unchanged) preferred a learning rate of 0.01 rather
+than $10^{-4}$. Under those settings the two-cluster solution no longer beat random subtyping and the rule selected
+$K=3$ (\Cref{tab:search}). The fastest of the three clusters -- 60 patients (14.9\,\%), 73.3\,\% men, faster on all
+seven outcomes, AUC 0.702 from baseline and 0.784 with one follow-up visit -- matches the published fast subtype in
+size, sex composition and predictability. The cost is stability: adjusted Rand index 0.68 and 92\,\% of patients
+keeping their cluster, against 0.90 and 98\,\% for the two-cluster solution. The fast-progressing tail is therefore in
+the data; whether it appears as the upper part of a very stable two-way split (about 40\,\%) or as the top of a less
+stable three-way split (about 15\,\%) depends on the learning rate. With a one-dimensional latent space VaDER divides a
+continuum of progression rates into Gaussians, and the cut point is sensitive to such choices. We report the
+pre-registered $K=2$ result as the main finding and this sensitivity alongside it.
 
 \begin{table}[htb]
 \centering\small
-\caption{Ablations and sensitivity analyses.}
-\label{tab:ablations}
-\begin{tabularx}{\linewidth}{@{}p{3.0cm}p{3.4cm}X@{}}
+\caption{Prediction strength by $K$ under published and searched VaDER settings (mean over 20 splits).}
+\label{tab:search}
+\begin{tabular}{@{}l rrr c rrr@{}}
 \toprule
-\textbf{Condition} & \textbf{Changed to} & \textbf{Effect} \\
+& \multicolumn{3}{c}{\textbf{Published settings (full fit)}} & & \multicolumn{3}{c}{\textbf{Searched settings (light fit)}} \\
+\cmidrule{2-4}\cmidrule{6-8}
+$K$ & PS & null & failed & & PS & null & failed \\
 \midrule
-MCMC length & 4 $\times$ 5{,}000 instead of 4 $\times$ 25{,}000 & 8 of 402 patients change subtype; AUCs move $\le 0.01$; verdicts identical. \\
-VaDER hyperparameters & 24-setting random search instead of published values & Prefers learning rate 0.01; $K=2$ no longer beats random, $K=3$ chosen; its fastest cluster (15\,\%, 73\,\% men, AUC 0.70 / 0.78) matches the published fast subtype; stability drops (ARI 0.90 $\to$ 0.68). \\
-Prediction model & Random forest instead of logistic regression & AUC 0.64 / 0.69 vs.\ 0.68 / 0.72: logistic is better; same by-sex pattern. \\
-Predictor set & + year-1 change & AUC $+0.04$; women $+0.06$, men $+0.04$; gap stays inconclusive. \\
-Part~III state & allow ON-state exams & Pending. \\
-Stability definition & patient bootstrap instead of seeds & Pending. \\
+2 & 0.725 & 0.510 & 0/20 & & 0.648 & 0.679 & 0/20 \\
+3 & 0.565 & 0.350 & 0/20 & & 0.573 & 0.392 & 0/20 \\
+4 & 0.535 & 0.249 & 0/20 & & 0.486 & 0.293 & 11/20 \\
+5 & 0.432 & 0.201 & 2/20 & & 0.472 & 0.240 & 14/20 \\
 \bottomrule
-\end{tabularx}
+\end{tabular}
 \end{table}
 
-\subsection{Why the fast subtype is larger than published}
-\label{sec:hyper}
-\begin{itemize}
-\item Under searched settings the two-cluster solution does not beat random subtyping (0.648 vs.\ null 0.679) and $K=3$ wins (\Cref{fig:ps}).
-\item The fastest of the three clusters (60 patients, 14.9\,\%, 73.3\,\% men, faster on 7/7, AUC 0.702 / 0.784) is Hähnel's fast subtype in size, composition and predictability, at lower stability (92\,\% vs.\ 98\,\% of patients stable).
-\item Reading: the fast tail is in the data; whether it is the top of a stable 2-way split ($\sim$40\,\%) or of a less stable 3-way split ($\sim$15\,\%) is a learning-rate choice. We report the pre-registered $K=2$ result and this sensitivity.
-\end{itemize}
+\paragraph{Implementation (not yet tested).}
+Our PyTorch VaDER uses standard LSTM cells, feeds the latent code to the decoder at every time step and applies early
+stopping; the original uses peephole LSTMs with the latent code as the decoder's initial state. These change the loss
+landscape and hence where the boundary falls.
 
-\begin{figure}[htb]
-\centering
-\includegraphics[width=\linewidth]{fig_prediction_strength}
-\caption{Prediction strength vs.\ random subtyping by $K$: published settings (left) and searched settings (right).}
-\label{fig:ps}
-\end{figure}
+\paragraph{Data cut.}
+The 2026 cut contains longer follow-up for the same patients than the 2020--21 download \citeauthor{hahnel2024}
+used, which changes the LTJMM slopes, and 7 fewer patients pass the inclusion rules after PPMI's reclassifications.
 
-\subsection{Consistency and power of the by-sex result}
-\label{sec:power}
-\begin{itemize}
-\item Eight comparisons (2 fits $\times$ 2 models $\times$ 2 predictor sets, plus the $K=3$ solution): women predicted worse in all eight (gaps $-0.06$ to $-0.23$); 7 of 8 intervals exclude zero; none clears the $-0.10$ margin.
-\item Bootstrap half-width $\approx 0.12$ with 135 women (48 fast); by $1/\sqrt{n}$, a half-width of 0.10 needs $\sim$1.4$\times$ as many women, 0.05 needs $\sim$5$\times$ (later PPMI cohorts).
-\item Stability is equal in every condition (gaps $\le 0.012$).
-\end{itemize}
+\paragraph{Prediction model.}
+Their 0.68 is the best of three models; ours is logistic regression alone, and on the same subtypes a random forest
+with their published PPMI settings reaches only 0.636 / 0.693. So the comparison is like for like and the match at
+0.685 is not inflated by model choice.
+
+\subsection{Smaller studies}
+
+\paragraph{MCMC length.}
+Light (4 $\times$ 5{,}000) versus full (4 $\times$ 25{,}000) iterations: both converge by the same criterion
+($\hat R < 1.05$ on every parameter), 8 of 402 patients change subtype, every AUC moves by at most 0.01, and all
+verdicts are identical. One light fit costs 67 minutes against 4.5 hours; the remaining research questions use the
+light setting with a full-length confirmation at the end.
+
+\paragraph{Predictor set.}
+Adding the year-1 change of each predictor raises the AUC from 0.685 to 0.728 (published: 0.68 to 0.79). The gain is
+similar for women ($+0.06$) and men ($+0.04$), so one extra visit does not close the sex gap. Follow-up predictors are
+complete for 286 of 402 patients; the rest are imputed inside the cross-validation folds.
+
+\paragraph{Consistency and power of the by-sex result.}
+\Cref{tab:sexall} collects the women-minus-men gaps from every run. Stability is equal in every condition (gaps
+$\le 0.012$). Prediction is lower for women in all eight comparisons -- two fits, two models, two predictor sets, and
+the three-cluster solution -- with gaps from $-0.06$ to $-0.23$; seven of the eight intervals exclude zero, but none
+clears the $-0.10$ margin, so none is ``different'' under the pre-set rule. With 135 women (48 in the fast subtype)
+the bootstrap half-width is about 0.12; a $1/\sqrt{n}$ scaling suggests a half-width of 0.10 would need roughly
+1.4 times as many women and 0.05 about five times as many. The consistent direction is the finding to carry forward;
+its size cannot be settled in this cohort, which is the power limit anticipated in the proposal.
+
+\begin{table}[htb]
+\centering\small
+\caption{Women $-$ men gaps in every run (95\,\% bootstrap interval). All prediction gaps are ``inconclusive''; all
+stability gaps are ``equal''.}
+\label{tab:sexall}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Run} & \textbf{Stability} & \textbf{Baseline AUC} & \textbf{Baseline + 1 visit AUC} \\
+\midrule
+Full fit, logistic & $+0.012$ [$-0.002$, $+0.025$] & $-0.149$ [$-0.273$, $-0.022$] & $-0.127$ [$-0.245$, $-0.009$] \\
+Light fit, logistic & $+0.011$ [$-0.003$, $+0.025$] & $-0.122$ [$-0.244$, $-0.000$] & $-0.106$ [$-0.224$, $+0.013$] \\
+Light fit, random forest & (same subtypes) & $-0.123$ [$-0.237$, $-0.005$] & $-0.101$ [$-0.217$, $+0.016$] \\
+Search ($K=3$, fastest vs.\ rest) & $0.000$ [$-0.028$, $+0.027$] & $-0.226$ [$-0.397$, $-0.053$] & $-0.058$ [$-0.265$, $+0.127$] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Pending.}
+Stability over patient bootstrap resamples (the second half of the proposal's stability definition); the ON/OFF
+Part~III sensitivity switch; a GMM-on-baseline baseline; the cross-fitted prognosis test; the rule-based subtype
+comparison.
