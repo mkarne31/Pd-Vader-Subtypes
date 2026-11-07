@@ -1,0 +1,188 @@
+% Midterm progress report, body only. Paste into an Overleaf document that uses the proposal's template
+% (same \cite keys as docs/proposal/ref.bib; needs booktabs). Drafted 6 November 2026 from docs/rq1_results.md.
+% Square-bracketed [TODO] marks are the spots to fill in or check before submitting.
+
+\section{Summary}
+
+The project asks whether the fast- and slow-progressing Parkinson's disease subtypes of \cite{hahnel2024} are equally
+reliable for women and men. Since the proposal we have (i) built and tested the full analysis pipeline (PPMI loader,
+latent time joint mixed-effects model, VaDER, evaluation), (ii) obtained PPMI access and verified the download against
+the pipeline, (iii) reproduced the subtypes of \cite{hahnel2024} on 402 de novo PPMI patients, and (iv) answered the
+first research question. Two subtypes emerge, one declining faster on all seven clinical scores and containing more
+men; it is predicted from the baseline visit with AUC 0.685, matching the published 0.68. Subtype assignment is
+\emph{equally stable} for women and men (gap $+0.01$, interval inside the pre-set $\pm 0.10$ margin). Prediction from
+early visits is \emph{less accurate for women in every analysis} (gap $-0.10$ to $-0.15$ AUC), but the intervals cross
+the margin, so by the rule we fixed in advance the difference is inconclusive. The leakage-free prognosis test (RQ2)
+is implemented and [TODO: running / completed, see Section~\ref{sec:rq2}]. Biomarker (RQ3) and rule-based (RQ4)
+analyses are next.
+
+\section{Progress against the plan}
+
+\begin{table}[htb]
+\centering\small
+\caption{Status of the proposal's milestones (weeks 1--5).}
+\begin{tabular}{@{}p{0.52\linewidth}p{0.42\linewidth}@{}}
+\toprule
+\textbf{Milestone} & \textbf{Status} \\
+\midrule
+PPMI access; VaDER on simulated data; metrics and margin defined & Done. Data cut 03~Nov~2026. \\
+Clinical tables merged; cohort audit & Done (Section~\ref{sec:data}). \\
+LTJMM on the full cohort; VaDER on LTJMM outputs ($K=2$--$5$) & Done: two LTJMM fits (light and full), $K$ chosen by prediction strength. \\
+Reproduction of \cite{hahnel2024}; stability pipeline & Done (Section~\ref{sec:rq1}). \\
+GMM / rule-based baselines & Not started (week~7). \\
+Cross-fitted prognosis test (week~6) & Implemented; [TODO: running / first results in Section~\ref{sec:rq2}]. \\
+Simulation of detectable by-sex gaps & Replaced by the observed bootstrap intervals (Section~\ref{sec:rq1}). \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Changes since the proposal.}
+The team is now one student working with an AI coding assistant on code and documentation only (the PPMI data use
+agreement forbids AI tools on individual-level data; every data command is run in a plain terminal and no
+patient-level output leaves the data folder). We therefore chose a \emph{lightweight} reproduction: the same steps as
+\cite{hahnel2024}, with their published final hyperparameters instead of their 360-setting search, logistic regression
+(plus random forest) instead of three predictors, and our own PyTorch VaDER instead of the original TensorFlow code.
+Compute is a laptop; no cloud service is used for PPMI data.
+
+\section{Data and cohort}
+\label{sec:data}
+
+PPMI study-data cut of 03~November~2026; visits through 2020, as in \cite{hahnel2024}. All ten tables and every
+configured column were found as written in the pipeline configuration. Applying the published inclusion rules gives
+the cohort in Table~\ref{tab:cohort}; \cite{hahnel2024} had 409 patients. Part~III and PIGD use OFF-state exams only
+(visits with only an ON-state exam contribute no Part~III: 15--30\,\% of annual visits from year~1), Part~IV is not
+assessed at baseline, and MoCA at baseline comes from the screening visit, all as in the original study.
+
+\begin{table}[htb]
+\centering\small
+\caption{Cohort audit (counts only).}
+\label{tab:cohort}
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Rule} & \textbf{Patients left} \\
+\midrule
+Participants in the download & 9{,}451 \\
+PD cohort & 2{,}270 \\
+Has a baseline visit & 1{,}800 \\
+Baseline between 2010 and 2013 & 432 \\
+Diagnosis $\le 2$ years before baseline & 420 \\
+Hoehn \& Yahr $\le 2$, untreated, age $> 30$, sex recorded & 418 \\
+$\ge 2$ visits with data & \textbf{402} (135 women, 267 men) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Pipeline}
+
+One command runs the analysis: cohort $\to$ LTJMM (the \texttt{ltjmm} Stan model via CmdStanPy; time since
+diagnosis and age at diagnosis divided by ten, sex as covariate) $\to$ outcome progression scores at $-10$, $0$ and
+$+10$ years on the common timescale, as in the published code $\to$ VaDER (hidden size 64, latent size 1, learning
+rate $10^{-4}$, batch 16, 50 epochs with early stopping; the published PPMI values) $\to$ $K$ by prediction strength
+against random subtyping (10 repeats of 2-fold cross-validation) $\to$ 20 runs and consensus clustering $\to$
+nested cross-validated prediction of the subtype from the baseline visit, and from baseline plus the year-1 change.
+Every by-sex gap (women minus men) carries a 95\,\% interval from 2{,}000 patient bootstrap resamples stratified by
+sex, judged against the $\pm 0.10$ margin: \emph{equal} if the interval lies inside, \emph{different} if entirely
+outside, \emph{inconclusive} otherwise. The code is tested on made-up PPMI-format data (74 tests) and was reviewed
+twice; a fit of the full MCMC (4 chains $\times$ 25{,}000 iterations) takes 4.5\,h on a laptop, a light fit
+(4 $\times$ 5{,}000) 67\,min; both converge ($\hat R < 1.02$ for every parameter, no divergent transitions).
+
+\section{RQ1: reproduction and reliability by sex}
+\label{sec:rq1}
+
+\paragraph{Reproduction.}
+Table~\ref{tab:repro} compares the full-cohort fit with \cite{hahnel2024} against the criteria we fixed before the
+first run. Five of six are met. Every $K$ from 2 to 5 beats random subtyping (prediction strength 0.725 vs.\ 0.510 at
+$K=2$), so the rule picks $K=2$ as in the original. The fast subtype declines faster on all seven outcomes; at
+$+10$ years on the common timescale the largest separations are MDS-UPDRS~I--II (2.6~SD), PIGD, SCOPA-AUT and
+cognition (2.2~SD; the slow subtype shows essentially no cognitive decline), the smallest is MDS-UPDRS~IV (0.9~SD).
+The one miss is the size of the fast subtype: 39\,\% of patients against 18\,\%. A 24-setting hyperparameter search
+on the same fit shows why: at a higher learning rate the two-cluster solution no longer beats random subtyping and
+the rule picks $K=3$, whose fastest cluster (60 patients, 15\,\%, 73\,\% men, baseline AUC 0.70, follow-up 0.78)
+matches the published fast subtype in size, sex composition and predictability, at the cost of stability (20-run
+adjusted Rand index 0.68 vs.\ 0.90). The fast-progressing tail is in the data; whether it appears as the upper part
+of a two-way split or the top of a three-way split depends on hyperparameters. We report the pre-registered $K=2$
+result and this sensitivity.
+
+\begin{table}[htb]
+\centering\small
+\caption{Reproduction of \cite{hahnel2024} (full LTJMM fit; light fit in parentheses).}
+\label{tab:repro}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+\textbf{Metric} & \textbf{Ours} & \textbf{Hähnel et al.} & \textbf{Criterion} & \textbf{Met} \\
+\midrule
+Patients & 402 & 409 & near 409 & yes \\
+Subtypes $K$ & 2 & 2 & $K=2$ by prediction strength & yes \\
+Fast fraction & 39\,\% (41\,\%) & 18\,\% & 10--30\,\% & no \\
+Fast faster on & 7 of 7 outcomes & 7 of 7 & $\ge 5$ of 7 & yes \\
+Men in fast vs.\ slow & 69.6\,\% vs.\ 64.3\,\% & 73.0\,\% vs.\ 65.4\,\% & men over-represented & yes \\
+Baseline AUC & 0.685 $\pm$ 0.055 (0.676) & 0.68$^{a}$ & within 0.08 & yes \\
+Baseline + 1 visit AUC & 0.728 $\pm$ 0.048 (0.721) & 0.79 & within 0.08 & yes \\
+\bottomrule
+\multicolumn{5}{@{}l@{}}{\footnotesize $^{a}$Best of logistic regression, random forest and XGBoost; ours is logistic regression (random forest: 0.64 / 0.69).}
+\end{tabular}
+\end{table}
+
+\paragraph{Reliability by sex.}
+Table~\ref{tab:sex} gives the research question's answer on the full fit; the light fit, a random-forest predictor and
+the $K=3$ search solution give the same verdicts. \emph{Stability is equal}: the gap is 0.01 with an interval ten
+times narrower than the margin. \emph{Predictability is lower for women in every analysis} -- two fits, two models,
+two feature sets, eight comparisons, all between $-0.06$ and $-0.23$ AUC, with women near chance at baseline
+(0.57--0.59) -- but every interval crosses the $-0.10$ margin, so the pre-set rule returns ``inconclusive''. With 135
+women (48 in the fast subtype) the study cannot confirm or rule out a gap of this size; this is the power limit
+anticipated in the proposal, and the consistent direction is the finding to carry forward.
+
+\begin{table}[htb]
+\centering\small
+\caption{Reliability by sex, full fit (women $-$ men, 95\,\% bootstrap interval, $\pm 0.10$ margin).}
+\label{tab:sex}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+\textbf{Measure} & \textbf{Women (135)} & \textbf{Men (267)} & \textbf{Gap [95\,\% CI]} & \textbf{Verdict} \\
+\midrule
+Stability across 20 runs & 99.0\,\% & 97.8\,\% & $+0.012$ [$-0.002$, $+0.025$] & equal \\
+Baseline AUC & 0.574 & 0.723 & $-0.149$ [$-0.273$, $-0.022$] & inconclusive \\
+Baseline + 1 visit AUC & 0.636 & 0.763 & $-0.127$ [$-0.245$, $-0.009$] & inconclusive \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{RQ2: leakage-free prognosis}
+\label{sec:rq2}
+
+The AUCs above are reproduction metrics: the subtype labels come from the full-cohort fit, which saw every patient's
+later visits. RQ2 is the cross-fitted test from the proposal: five folds stratified by sex; in each, LTJMM, VaDER
+($K=2$) and the baseline classifier are fit on the training folds only, and held-out patients -- who never enter LTJMM
+or VaDER -- receive a subtype probability from their early visits, scored against their real later decline
+(top-quartile annualised change in MDS-UPDRS~II+III at 24--48 months), overall and by sex, next to a classifier that
+predicts rapid progression directly without subtypes. The pipeline is implemented and tested on made-up data.
+[TODO if results are in: ``On the first run (light fits, one seed), P(fast) from the baseline visit predicted rapid
+progression in held-out patients with AUC~X (women~X, men~X, gap~X [CI], verdict); with one follow-up visit AUC~X;
+direct prediction without subtypes AUC~X. Enrichment: the 30\,\% of patients with the highest P(fast) contained~X\,\%
+rapid progressors against a base rate of~X\,\%.'' Otherwise: ``The first run is in progress; results go into the
+final report.'']
+
+\section{Limitations and risks}
+
+Logistic regression and random forest only (no XGBoost); hyperparameters are the published values or a 24-setting
+search, and Section~\ref{sec:rq1} shows the fast-subtype size depends on them. Stability is over model reruns; the
+patient-bootstrap stability from the proposal is next. The inner cross-validation chose the strongest regularisation in
+the grid; AUC is a ranking measure and little affected. Part~III uses OFF-state exams only; a sensitivity switch
+exists. All reported numbers are cohort-level aggregates; we have asked whether such aggregates may pass through an AI
+tool, and no patient-level file has left the data folder. The remaining risk is time: one person, three research
+questions left.
+
+\section{Next steps (weeks 6--8)}
+
+\begin{enumerate}
+\item \textbf{RQ2:} finalise the cross-fitted prognosis test (full MCMC per fold on a desktop or cluster if time
+  allows; one seed is enough for the by-sex verdicts), add calibration.
+\item \textbf{Stability over patient bootstrap resamples} on the cached LTJMM fit (minutes of compute), completing
+  the stability definition from the proposal.
+\item \textbf{RQ3:} CSF A$\beta_{42}$, p-tau, NfL and $\alpha$-synuclein seed amplification by subtype with a subtype
+  $\times$ sex interaction, adjusted for age and disease duration, FDR-corrected; biospecimen tables to download.
+\item \textbf{RQ4:} rule-based subtypes (tremor-dominant vs.\ PIGD phenotype at baseline): agreement with the
+  VaDER subtypes and which forecasts rapid progression better, by sex.
+\item \textbf{Stretch:} SexVaDER (the conditional model exists in the code), synthetic-trajectory quality.
+\item \textbf{Final report} with the full-MCMC confirmation runs and the data version stated.
+\end{enumerate}
