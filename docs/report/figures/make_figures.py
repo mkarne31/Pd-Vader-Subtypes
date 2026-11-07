@@ -98,7 +98,7 @@ def fig_cohort_flow():
 
 # ---------------------------------------------------------------- 3. reproduction ---------------------
 def fig_reproduction():
-    fig, axes = plt.subplots(1, 3, figsize=(7.2, 2.5), gridspec_kw={"wspace": 0.55})
+    fig, axes = plt.subplots(1, 3, figsize=(7.2, 2.7), gridspec_kw={"wspace": 0.5})
     ours, ref, srch = BLUE, ORANGE, AQUA
 
     # (a) fast fraction
@@ -111,7 +111,7 @@ def fig_reproduction():
     ax.text(2.6, 30.8, "pre-set\ncriterion\n10–30%", ha="right", va="bottom", fontsize=6.4, color=INK2)
     ax.set_xticks(range(3)); ax.set_xticklabels([v[0] for v in vals], fontsize=6.8)
     ax.set_xlim(-0.6, 2.6)
-    ax.set_ylim(0, 48); ax.set_ylabel("Fast subtype, % of patients"); ax.set_title("(a) Size of the fast subtype", loc="left")
+    ax.set_ylim(0, 48); ax.set_ylabel("Fast subtype, % of patients"); ax.set_title("(a) Fast-subtype size", loc="left")
 
     # (b) men in each subtype
     ax = axes[1]
@@ -123,23 +123,22 @@ def fig_reproduction():
     for xi, v in zip(x + w / 2, [73.0, 65.4]):
         ax.text(xi, v + 0.8, f"{v:.1f}", ha="center", va="bottom", fontsize=7.2, color=INK)
     ax.set_xticks(x); ax.set_xticklabels(["fast subtype", "slow subtype"], fontsize=7.6)
-    ax.set_ylim(50, 80); ax.set_ylabel("Men, %"); ax.set_title("(b) Sex composition", loc="left")
-    ax.legend(frameon=False, fontsize=7, loc="upper right")
+    ax.set_ylim(50, 90); ax.set_yticks(range(50, 81, 10)); ax.set_ylabel("Men, %"); ax.set_title("(b) Sex composition", loc="left")
+    ax.legend(frameon=False, fontsize=7, loc="upper right", borderaxespad=0)   # headroom above 80 keeps it off the bars
 
     # (c) AUC
     ax = axes[2]
-    x = np.arange(2)
+    x = np.arange(2); w = 0.4
     ax.bar(x - w / 2, [0.685, 0.728], w, color=ours, label="Ours, logistic", edgecolor="white", linewidth=0)
     ax.errorbar(x - w / 2, [0.685, 0.728], yerr=[0.055, 0.048], fmt="none", ecolor=INK2, elinewidth=0.8, capsize=2)
     ax.bar(x + w / 2, [0.68, 0.79], w, color=ref, label="Hähnel, best of 3 models", edgecolor="white", linewidth=0)
-    for xi, v in zip(x - w / 2, [0.685, 0.728]):
-        ax.text(xi, v - 0.035, f"{v:.2f}", ha="center", va="top", fontsize=7.2, color="white", fontweight="bold")
-    for xi, v in zip(x + w / 2, [0.68, 0.79]):
-        ax.text(xi, v - 0.035, f"{v:.2f}", ha="center", va="top", fontsize=7.2, color="white", fontweight="bold")
-    ax.axhline(0.5, color=INK2, lw=0.6, ls=":"); ax.text(1.42, 0.505, "chance", fontsize=6.6, color=INK2, ha="right", va="bottom")
-    ax.set_xticks(x); ax.set_xticklabels(["baseline", "baseline + 1 visit"], fontsize=7.6)
-    ax.set_ylim(0.4, 0.9); ax.set_ylabel("AUC, subtype from early visits"); ax.set_title("(c) Predictability", loc="left")
-    ax.legend(frameon=False, fontsize=6.8, loc="upper left")
+    # value labels sit at the foot of the bars, so the error bars cannot cross them
+    for xi, v in zip(np.r_[x - w / 2, x + w / 2], [0.685, 0.728, 0.68, 0.79]):
+        ax.text(xi, 0.415, f"{v:.2f}", ha="center", va="bottom", fontsize=6.4, color="white", fontweight="bold")
+    ax.axhline(0.5, color=INK, lw=0.7, ls=":", label="chance")   # named in the legend, not on the bars
+    ax.set_xticks(x); ax.set_xticklabels(["baseline", "baseline\n+ 1 visit"], fontsize=7.6)
+    ax.set_xlim(-0.55, 1.55); ax.set_ylim(0.4, 1.0); ax.set_ylabel("AUC, subtype from early visits"); ax.set_title("(c) Predictability", loc="left")
+    ax.legend(frameon=False, fontsize=6.8, loc="upper left", borderaxespad=0)
     save(fig, "fig_reproduction")
 
 
