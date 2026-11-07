@@ -1,7 +1,7 @@
 \section{Analysis and Ablations}
 \label{sec:analysis}
 
-\subsection{Why our results differ from \citet{hahnel2024}}
+\subsection{Why our results differ from \texorpdfstring{\citet{hahnel2024}}{H\"ahnel et al.}}
 
 The structure reproduces -- two subtypes, one faster on every outcome, more men in it, predicted from baseline at the
 published AUC -- but our fast subtype holds 39\,\% of patients against 18\,\%. Four differences between the studies
@@ -80,6 +80,7 @@ its size cannot be settled in this cohort, which is the power limit anticipated 
 \caption{Women $-$ men gaps in every run (95\,\% bootstrap interval). All prediction gaps are ``inconclusive''; all
 stability gaps are ``equal''.}
 \label{tab:sexall}
+\resizebox{\linewidth}{!}{%
 \begin{tabular}{@{}llll@{}}
 \toprule
 \textbf{Run} & \textbf{Stability} & \textbf{Baseline AUC} & \textbf{Baseline + 1 visit AUC} \\
@@ -89,7 +90,7 @@ Light fit, logistic & $+0.011$ [$-0.003$, $+0.025$] & $-0.122$ [$-0.244$, $-0.00
 Light fit, random forest & (same subtypes) & $-0.123$ [$-0.237$, $-0.005$] & $-0.101$ [$-0.217$, $+0.016$] \\
 Search ($K=3$, fastest vs.\ rest) & $0.000$ [$-0.028$, $+0.027$] & $-0.226$ [$-0.397$, $-0.053$] & $-0.058$ [$-0.265$, $+0.127$] \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
 \paragraph{Pending.}
