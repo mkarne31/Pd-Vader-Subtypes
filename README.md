@@ -47,6 +47,7 @@ Run these in your own terminal, never through Claude Code or another AI tool (se
    python -m src.pipelines.rq1_reproduce --quick                  # ~15 min, results not meaningful -> rq1_quick
    python -m src.pipelines.rq1_reproduce                          # full Hahnel MCMC, 8-14 h -> rq1
    python -m src.pipelines.rq1_reproduce --ltjmm light            # shorter MCMC, ~2-3 h -> rq1_light
+   python -m src.pipelines.rq2_prognosis --parallel 2             # RQ2 leakage-free prognosis test, 5 folds, ~3.5 h -> rq2
    ```
    Full command line:
    ```

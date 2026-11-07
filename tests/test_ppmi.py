@@ -278,3 +278,25 @@ def test_followup_features(data_dir):
     assert full.shape == (2, 2 * len(C.BASELINE_PREDICTORS))
     base = ppmi.baseline_features(data["visits"], np.array([1, 2]))
     assert np.allclose(full[:, 0::2], base)
+
+
+def test_later_decline_picks_latest_visit_and_annualises(data_dir):
+    v = ppmi.load(data_dir)["visits"]
+    subj = np.array([1, 2])
+    change, month = ppmi.later_decline(v, subj)
+    assert list(month) == [48, 48]
+    # patient 1: updrs2 + updrs3 = (5+i) + (20+i); BL i=1 -> 27, V10 i=5 -> 35; 4 years
+    assert np.allclose(change, [2.0, 2.0])
+    change, month = ppmi.later_decline(v, subj, window=(24, 36))
+    assert list(month) == [36, 36] and np.allclose(change, 2.0)       # (31 - 27) / 2 years
+    change, month = ppmi.later_decline(v, subj, window=(60, 72))
+    assert np.isnan(change).all() and np.isnan(month).all()
+
+
+def test_later_decline_nan_cases(data_dir):
+    v = ppmi.load(data_dir)["visits"]
+    v.loc[(v["PATNO"] == 1) & (v["grid"] == 48), "updrs3"] = np.nan   # latest visit incomplete -> use 36
+    v.loc[(v["PATNO"] == 2) & (v["grid"] == 0), "updrs2"] = np.nan    # baseline missing -> NaN
+    change, month = ppmi.later_decline(v, np.array([1, 2, 99]))
+    assert month[0] == 36 and np.isclose(change[0], 2.0)
+    assert np.isnan(change[1]) and np.isnan(change[2]) and np.isnan(month[2])

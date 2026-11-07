@@ -376,3 +376,35 @@ def load(data_dir, criteria=None):
             "audit": audit(patients, visits), "n_undated_visits": visits.attrs["n_undated_visits"],
             "n_item_nan": n_item_nan, "n_part3_ties": raw.attrs.get("n_part3_ties", 0),
             "n_duplicate_rows": raw.attrs.get("n_duplicate_rows", 0)}
+
+
+def later_decline(visits, subjects, window=(24, 48), columns=("updrs2", "updrs3")):
+    """Real later decline in raw units (RQ2 outcome; no model involved).
+
+    For each patient: sum of `columns` at baseline (grid == 0) and at the LATEST visit whose grid
+    (months since baseline) lies in [window[0], window[1]] and has all `columns` present. Returns
+    (change, month): `change` is (later - baseline) per year between the two visit dates (month
+    arithmetic; grid months / 12 if a date is missing), NaN if either value is missing; `month` is the
+    grid month of the later visit used (NaN if none). Both are float arrays aligned with `subjects`.
+    """
+    columns = list(columns)
+    subjects = np.asarray(subjects)
+    v = visits.copy()
+    v["_total"] = v[columns].sum(axis=1, min_count=len(columns))
+    bl = v[v["grid"] == 0].drop_duplicates(C.ID).set_index(C.ID)
+    lo, hi = window
+    lat = v[(v["grid"] >= lo) & (v["grid"] <= hi) & v["_total"].notna()]
+    lat = lat.sort_values([C.ID, "grid"]).drop_duplicates(C.ID, keep="last").set_index(C.ID)
+    b = bl.reindex(subjects)
+    l = lat.reindex(subjects)
+    d_total = (l["_total"] - b["_total"]).to_numpy(dtype=float)
+    months = (l["grid"] - b["grid"]).to_numpy(dtype=float)
+    dates = (l["visit_date"].reset_index(drop=True), b["visit_date"].reset_index(drop=True))
+    ok = dates[0].notna() & dates[1].notna()
+    years = months / 12
+    if ok.any():
+        yrs = years_between(dates[0][ok], dates[1][ok])
+        years[ok.to_numpy()] = yrs.to_numpy(dtype=float)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        change = np.where(years > 0, d_total / years, np.nan)
+    return change, l["grid"].to_numpy(dtype=float)

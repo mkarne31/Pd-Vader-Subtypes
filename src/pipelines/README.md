@@ -8,3 +8,9 @@
   `--k` must be at least 2. `summary.json` ends with a "comparison" block against Hahnel et al. (including `n_outcomes_fast_faster`) and has `subtype_trajectories`; prediction entries have `auc_pooled`.
   Outputs also include `subtype_trajectories.csv` and `stan_csv/` (Stan's raw draws, patient level: never share).
   See the top-level README and `docs/handoff.md`.
+- `rq2_prognosis.py`: RQ2, leakage-free prognosis test (subtypes fitted on training folds only, scored on held-out patients' real later UPDRS II+III decline).
+  ```
+  python -m src.pipelines.rq2_prognosis [--folds 5] [--ltjmm {light,fast,hahnel}] [--parallel N] [--quick]
+                                        [--refit-ltjmm] [--rq1-subtypes PATH] [--seed S] [--data-dir DIR] [--out DIR]
+  ```
+  Default output: `$PPMI_RESULTS_DIR/rq2` (`rq2_quick` with `--quick`). Light fit is about 67 min per fold (`--ltjmm fast`: about 25 min); `--parallel 2` runs two fold fits at once (about 3.5 h in all). `oof_predictions.csv` is patient level: never commit.
