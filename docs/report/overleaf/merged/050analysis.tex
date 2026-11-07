@@ -1,0 +1,108 @@
+% Body of "Analysis" (the \section and \label{sec:analysis} live in main.tex).
+% Merged 6 Nov 2026 from the scaffold project (midtermrepotr).
+
+\subsection{Why our results differ from the published study}
+
+We successfully reproduce the same main outcomes as~\cite{hahnel2024}: two subtypes, one faster on every outcome,
+more men in it, predicted from baseline at the published AUC -- but our fast subtype holds 39\,\% of patients against
+18\,\%. We explain a couple of reasons for why this could be the case, which have either already been tested or have
+testing in progress.
+
+\paragraph{Hyperparameters (tested).}
+H\"ahnel et al.~\cite{hahnel2024} chose their VaDER settings by a 360-setting search in their own implementation; we
+used their final values in ours. We did a VaDER hyperparameter search on the cached light fit (24 random settings per
+$K$ from their grid, scored by held-out loss; LTJMM, classifiers and bootstrap unchanged), which preferred a learning
+rate of 0.01 rather than $10^{-4}$. Under those settings the two-cluster solution no longer beat random subtyping and
+the rule selected $K=3$ (Table~\ref{tab:search}). The fastest of the three clusters -- 60 patients (14.9\,\%),
+73.3\,\% men, faster on all seven outcomes, AUC 0.702 from baseline and 0.784 with one follow-up visit -- matches the
+published fast subtype in size, sex composition and predictability. The cost is stability: adjusted Rand index 0.68
+and 92\,\% of patients keeping their cluster, against 0.90 and 98\,\% for the two-cluster solution. The
+fast-progressing tail is therefore in the data; whether it appears as the upper part of a very stable two-way split
+(about 40\,\%) or as the top of a less stable three-way split (about 15\,\%) depends on the learning rate. With a
+one-dimensional latent space VaDER divides a continuum of progression rates into Gaussians, and the cut point is
+sensitive to such choices. We report the pre-registered $K=2$ result as the main finding and this sensitivity
+alongside it.
+
+\begin{table}[htb]
+\centering\small
+\caption{Prediction strength by $K$ under published and searched VaDER settings (mean over 20 splits).}
+\label{tab:search}
+\begin{tabular}{@{}l rrr c rrr@{}}
+\toprule
+& \multicolumn{3}{c}{\textbf{Published settings (full fit)}} & & \multicolumn{3}{c}{\textbf{Searched settings (light fit)}} \\
+\cmidrule{2-4}\cmidrule{6-8}
+$K$ & PS & null & failed & & PS & null & failed \\
+\midrule
+2 & 0.725 & 0.510 & 0/20 & & 0.648 & 0.679 & 0/20 \\
+3 & 0.565 & 0.350 & 0/20 & & 0.573 & 0.392 & 0/20 \\
+4 & 0.535 & 0.249 & 0/20 & & 0.486 & 0.293 & 11/20 \\
+5 & 0.432 & 0.201 & 2/20 & & 0.472 & 0.240 & 14/20 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=\linewidth]{fig_prediction_strength}
+\caption{Choosing $K$: prediction strength (mean over 20 splits of repeated 2-fold cross-validation) against random
+subtyping of the same data. Left: published VaDER settings, full fit -- every $K$ beats the null and the rule picks
+$K=2$. Right: searched settings -- $K=2$ no longer beats the null and the rule picks $K=3$.}
+\label{fig:ps}
+\end{figure}
+
+\paragraph{Implementation (not yet tested).}
+Our PyTorch VaDER uses standard LSTM cells, feeds the latent code to the decoder at every time step and applies early
+stopping; the original uses peephole LSTMs with the latent code as the decoder's initial state. These change the loss
+landscape and hence where the boundary falls.
+
+\paragraph{Data.}
+The 2026 cut contains longer follow-up for the same patients than the 2020--21 download~\cite{hahnel2024} used, which
+changes the LTJMM slopes, and 7 fewer patients pass the inclusion rules after PPMI's reclassifications.
+
+\subsection{Smaller studies}
+
+\paragraph{MCMC length.} We compared two MCMC settings to see if we could speed up computation for fitting different
+models. Light (4 $\times$ 5{,}000) versus full (4 $\times$ 25{,}000) iterations: both converge by the same criterion
+($\hat R < 1.05$ on every parameter), 8 of 402 patients change subtype, every AUC moves by at most 0.01, and all
+verdicts are identical. One light fit costs 67 minutes against 4.5 hours; the remaining research questions use the
+light setting with a full-length confirmation at the end.
+
+\paragraph{Predictor set.}
+Adding the year-1 change of each predictor raises the AUC from 0.685 to 0.728 (published: 0.68 to 0.79). The gain is
+similar for women ($+0.06$) and men ($+0.04$), so one extra visit does not close the sex gap. Follow-up predictors are
+complete for 286 of 402 patients; the rest are imputed inside the cross-validation folds.
+
+\paragraph{Consistency and power of the by-sex result.}
+Table~\ref{tab:sexall} collects the women-minus-men gaps from every run. Stability is equal in every condition (gaps
+$\le 0.012$). Prediction is lower for women in all eight comparisons -- two fits, two models, two predictor sets, and
+the three-cluster solution -- with gaps from $-0.06$ to $-0.23$; seven of the eight intervals exclude zero, but none
+clears the $-0.10$ margin, so none is ``different'' under the pre-set rule. With 135 women (48 in the fast subtype)
+the bootstrap half-width is about 0.12; a $1/\sqrt{n}$ scaling suggests a half-width of 0.10 would need roughly
+1.4 times as many women and 0.05 about five times as many.
+
+\begin{table}[htb]
+\centering\small
+\caption{Women $-$ men gaps in every run (95\,\% bootstrap interval). All prediction gaps are ``inconclusive''; all
+stability gaps are ``equal''.}
+\label{tab:sexall}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Run} & \textbf{Stability} & \textbf{Baseline AUC} & \textbf{Baseline + 1 visit AUC} \\
+\midrule
+Full fit, logistic & $+0.012$ [$-0.002$, $+0.025$] & $-0.149$ [$-0.273$, $-0.022$] & $-0.127$ [$-0.245$, $-0.009$] \\
+Light fit, logistic & $+0.011$ [$-0.003$, $+0.025$] & $-0.122$ [$-0.244$, $-0.000$] & $-0.106$ [$-0.224$, $+0.013$] \\
+Light fit, random forest & (same subtypes) & $-0.123$ [$-0.237$, $-0.005$] & $-0.101$ [$-0.217$, $+0.016$] \\
+Search ($K=3$, fastest vs.\ rest) & $0.000$ [$-0.028$, $+0.027$] & $-0.226$ [$-0.397$, $-0.053$] & $-0.058$ [$-0.265$, $+0.127$] \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=\linewidth]{fig_sex_gaps}
+\caption{Women-minus-men gaps with 95\,\% bootstrap intervals across all runs. The shaded band is the pre-set
+$\pm 0.10$ margin: an interval inside it means ``equal'', entirely outside ``different'', otherwise ``inconclusive''.
+Blue: the main (full-fit) result.}
+\label{fig:gaps}
+\end{figure}
