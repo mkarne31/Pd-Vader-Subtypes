@@ -12,3 +12,12 @@
 %  - Team of one; no AI tool is applied to PPMI data (data use agreement); laptop compute, no cloud.
 % Keep the research questions numbered as in the revised proposal: RQ1 reproduction + reliability by sex,
 % RQ2 leakage-free prognosis, RQ3 biomarkers, RQ4 rule-based comparison.
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=\linewidth]{fig_pipeline}
+\caption{One pipeline, used two ways. The full-cohort fit (top row) follows \citet{hahnel2024} and feeds the
+reproduction and the by-sex reliability analysis (RQ1). The cross-fitted prognosis test (RQ2) refits the top row on
+training folds only and scores held-out patients from their early visits against their real later decline.}
+\label{fig:pipeline}
+\end{figure}

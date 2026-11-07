@@ -39,6 +39,15 @@ $K$ & PS & null & failed & & PS & null & failed \\
 \end{tabular}
 \end{table}
 
+\begin{figure}[htb]
+\centering
+\includegraphics[width=\linewidth]{fig_prediction_strength}
+\caption{Choosing $K$: prediction strength (mean over 20 splits of repeated 2-fold cross-validation) against random
+subtyping of the same data. Left: published VaDER settings, full fit -- every $K$ beats the null and the rule picks
+$K=2$. Right: searched settings -- $K=2$ no longer beats the null and the rule picks $K=3$.}
+\label{fig:ps}
+\end{figure}
+
 \paragraph{Implementation (not yet tested).}
 Our PyTorch VaDER uses standard LSTM cells, feeds the latent code to the decoder at every time step and applies early
 stopping; the original uses peephole LSTMs with the latent code as the decoder's initial state. These change the loss
@@ -92,6 +101,15 @@ Search ($K=3$, fastest vs.\ rest) & $0.000$ [$-0.028$, $+0.027$] & $-0.226$ [$-0
 \bottomrule
 \end{tabular}}
 \end{table}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=\linewidth]{fig_sex_gaps}
+\caption{Women-minus-men gaps with 95\,\% bootstrap intervals across all runs. The shaded band is the pre-set
+$\pm 0.10$ margin: an interval inside it means ``equal'', entirely outside ``different'', otherwise ``inconclusive''.
+Blue: the main (full-fit) result.}
+\label{fig:gaps}
+\end{figure}
 
 \paragraph{Pending.}
 Stability over patient bootstrap resamples (the second half of the proposal's stability definition); the ON/OFF

@@ -40,6 +40,13 @@ score, MoCA and SCOPA-AUT. Part~III and PIGD use OFF-state exams only (a visit w
 no Part~III, which affects 15--30\,\% of annual visits from year~1), Part~IV is not assessed at baseline, and baseline
 MoCA comes from the screening visit.
 
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.6\linewidth]{fig_cohort_flow}
+\caption{Cohort selection with the inclusion rules of \citet{hahnel2024} (counts only).}
+\label{fig:cohort}
+\end{figure}
+
 \paragraph{Pipeline, as in \citet{hahnel2024}.}
 An LTJMM (the \texttt{ltjmm} Stan model, run from Python) places every patient on a common disease timescale, with
 time since diagnosis and age at diagnosis divided by ten and sex as a covariate. VaDER's input is the LTJMM-predicted
@@ -100,6 +107,16 @@ Baseline + 1 visit AUC & 0.728 $\pm$ 0.048 & 0.79 & yes (0.062) \\
 \bottomrule
 \end{tabular}
 \end{table}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=\linewidth]{fig_reproduction}
+\caption{Reproduction against \citet{hahnel2024}. (a) Share of patients in the fast subtype; the band is the
+pre-set criterion; the third bar is the fastest cluster of the three-cluster solution from the hyperparameter search
+(\Cref{sec:analysis}). (b) Men in each subtype. (c) AUC for predicting the subtype from early visits (ours: logistic
+regression, mean $\pm$ SD over 100 outer folds; theirs: best of three models).}
+\label{fig:repro}
+\end{figure}
 
 \begin{table}[htb]
 \centering\small
@@ -168,6 +185,15 @@ SCOPA-AUT & 3.94 & 1.72 & 2.23 \\
 \bottomrule
 \end{tabular}
 \end{table}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=\linewidth]{fig_trajectories}
+\caption{Mean outcome progression score per subtype on the common disease timescale (light fit; the full fit also
+separates the subtypes on all seven outcomes). Scores are in units of the SD across patients at the reference time;
+higher is worse for every outcome.}
+\label{fig:traj}
+\end{figure}
 
 \subsection{Cross-fitted prognosis test (RQ2): status}
 
