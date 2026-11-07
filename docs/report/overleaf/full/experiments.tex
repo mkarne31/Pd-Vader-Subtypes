@@ -1,0 +1,164 @@
+\section{Experiments}
+\label{sec:experiments}
+
+% Course outline: "For mid-term report, please list preliminary results."
+% All numbers are cohort-level aggregates from the 6 November 2026 runs (docs/rq1_results.md).
+
+\subsection{Setup}
+
+\paragraph{Data and cohort.}
+PPMI study-data cut of 03~November~2026, visits through 2020. Applying the inclusion rules of
+\citet{hahnel2024} (clinical PD diagnosis at most two years before baseline, Hoehn \& Yahr 0--2, no dopaminergic
+treatment at baseline, age over 30, at least one follow-up visit) gives 402 patients (135 women, 267 men);
+\citet{hahnel2024} had 409 (\Cref{fig:cohort}). MDS-UPDRS Part~III and the PIGD score use OFF-state exams only,
+Part~IV is not assessed at baseline, and baseline MoCA comes from the screening visit, as in the original study.
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.6\linewidth]{fig_cohort_flow}
+\caption{Cohort selection (counts only).}
+\label{fig:cohort}
+\end{figure}
+
+\paragraph{Pipeline.}
+\Cref{fig:pipeline} summarises the pipeline; \Cref{tab:settings} lists the settings. The reproduction follows
+\citet{hahnel2024} step by step with their published final hyperparameters; the by-sex analysis adds bootstrap
+intervals and a pre-set $\pm 0.10$ margin for every women-minus-men gap.
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=\linewidth]{fig_pipeline}
+\caption{One pipeline, used two ways. The full-cohort fit (top) follows \citet{hahnel2024} and feeds the reproduction
+and the by-sex reliability analysis (RQ1). The cross-fitted prognosis test (RQ2) refits the top row on training folds
+only and scores held-out patients from their early visits against their real later decline.}
+\label{fig:pipeline}
+\end{figure}
+
+\begin{table}[htb]
+\centering\small
+\caption{Pipeline settings and run times (10-core laptop).}
+\label{tab:settings}
+\begin{tabularx}{\linewidth}{@{}p{3.0cm}X@{}}
+\toprule
+Timescale & LTJMM (the \texttt{ltjmm} Stan model, run via CmdStanPy): 7 outcomes min--max scaled on their theoretical ranges, MoCA inverted; time since diagnosis and age at diagnosis $\div 10$; sex as covariate. Full: 4 chains $\times$ 25{,}000 iterations, $\hat R \le 1.018$, 0 divergences, 4.5\,h. Light: 4 $\times$ 5{,}000, $\hat R \le 1.015$, 67\,min. \\
+VaDER input & Predicted outcomes at $-10$, $0$, $+10$ years on the common timescale, minus the $-10$-year value, divided by the SD across patients at $-10$ years (the ``outcome progression scores'' of \citet{hahnel2024}). \\
+VaDER & PyTorch re-implementation; hidden 64, latent 1, learning rate $10^{-4}$, batch 16, 10 pre-training + 50 epochs with early stopping (ratio 0.03 over 8 epochs): the published PPMI values. About 2\,s per fit. \\
+$K$ & Smallest $K \in \{2,\dots,5\}$ whose prediction strength beats permuted labels ($p<0.05$; 10 repeats of 2-fold CV, 200 permutations). \\
+Final labels & 20 runs, consensus clustering (complete linkage); the cluster with faster mean progression is ``fast''. \\
+Prediction & L2 logistic regression, class-weight balanced, $\lambda \in \{10^{-3},\dots,10^{3}\}$ by inner CV; outer 5-fold $\times$ 20 repeats. Predictors: MDS-UPDRS I--III, PIGD, MoCA, SCOPA-AUT at baseline (``baseline'') and additionally their year-1 change (``baseline + 1 visit''). \\
+By-sex gaps & Women $-$ men; 95\,\% interval from 2{,}000 patient bootstrap resamples stratified by sex; ``equal'' if the interval lies inside $\pm 0.10$, ``different'' if entirely outside, else ``inconclusive''. \\
+Verification & 74 tests on made-up PPMI-format data; two code reviews; 15 findings fixed before the first real run. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Pre-registered criteria.}
+Before the first run we fixed what would count as a reproduction: $K=2$ chosen by prediction strength; fast
+subtype between 10\,\% and 30\,\% of patients; fast subtype declining faster on at least 5 of 7 outcomes; men
+over-represented in the fast subtype; baseline and follow-up AUCs within 0.08 of the published 0.68 and 0.79.
+
+\subsection{Preliminary results: reproduction of \citet{hahnel2024} (RQ1)}
+
+\begin{table}[htb]
+\centering\small
+\caption{Reproduction against the pre-registered criteria. Full LTJMM fit; light fit in parentheses.}
+\label{tab:repro}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+\textbf{Metric} & \textbf{Ours} & \textbf{\citet{hahnel2024}} & \textbf{Criterion} & \textbf{Met} \\
+\midrule
+Patients & 402 & 409 & near 409 & yes \\
+Subtypes $K$ & 2 & 2 & $K=2$ by prediction strength & yes \\
+Fast / slow & 158 / 244 (166 / 236) & 74 / 335 & & \\
+Fast fraction & 39\,\% (41\,\%) & 18\,\% & 10--30\,\% & \textbf{no} \\
+Fast faster on & 7 of 7 outcomes & 7 of 7 & $\ge 5$ of 7 & yes \\
+Men in fast vs.\ slow & 69.6\,\% vs.\ 64.3\,\% & 73.0\,\% vs.\ 65.4\,\% & men over-represented & yes \\
+Baseline AUC & 0.685 $\pm$ 0.055 (0.676) & 0.68$^{a}$ & within 0.08 & yes \\
+Baseline + 1 visit AUC & 0.728 $\pm$ 0.048 (0.721) & 0.79 & within 0.08 & yes \\
+\bottomrule
+\multicolumn{5}{@{}l@{}}{\footnotesize $^{a}$Best of logistic regression, random forest and XGBoost; ours is logistic regression.}
+\end{tabular}
+\end{table}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=\linewidth]{fig_reproduction}
+\caption{Reproduction against \citet{hahnel2024}. (a) Share of patients in the fast subtype; the band is the pre-set
+criterion; the third bar is the fastest cluster of the three-cluster solution found by the hyperparameter search
+(\Cref{sec:analysis}). (b) Men in each subtype. (c) AUC for predicting the subtype from early visits (ours: logistic
+regression, mean $\pm$ SD over 100 outer folds; theirs: best of three models).}
+\label{fig:repro}
+\end{figure}
+
+Five of the six criteria are met (\Cref{tab:repro}, \Cref{fig:repro}). Every $K$ from 2 to 5 beats random subtyping
+(\Cref{fig:ps}, left), so the rule selects $K=2$ as in the original. The fast subtype declines faster on all seven
+outcomes (\Cref{fig:traj}); at $+10$ years on the common timescale the largest separations are in MDS-UPDRS~I--II
+(2.6~SD), PIGD, SCOPA-AUT and cognition (2.2~SD, with essentially no cognitive decline in the slow subtype), the
+smallest in MDS-UPDRS~IV (0.9~SD). Men are over-represented in the fast subtype by the same margin as in the original
+(5.3 vs.\ 7.6 percentage points), and the subtype is predicted from the baseline visit at the same AUC as the
+published best model. The one criterion not met is the size of the fast subtype: 39\,\% of patients against 18\,\%;
+\Cref{sec:analysis} examines why.
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=\linewidth]{fig_prediction_strength}
+\caption{Choosing $K$: prediction strength (mean over 20 splits of repeated 2-fold cross-validation) against random
+subtyping of the same data. Left: published VaDER settings, full fit. Right: settings chosen by a 24-setting random
+search (\Cref{sec:analysis}).}
+\label{fig:ps}
+\end{figure}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=\linewidth]{fig_trajectories}
+\caption{Mean outcome progression score per subtype on the common disease timescale (light fit). Scores are in units
+of the SD across patients at the reference time; higher is worse for every outcome.}
+\label{fig:traj}
+\end{figure}
+
+\subsection{Preliminary results: reliability by sex (RQ1)}
+
+\begin{table}[htb]
+\centering\small
+\caption{Reliability by sex, full fit (women $-$ men, 95\,\% bootstrap interval, $\pm 0.10$ margin).}
+\label{tab:sex}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+\textbf{Measure} & \textbf{Women (135)} & \textbf{Men (267)} & \textbf{Gap [95\,\% CI]} & \textbf{Verdict} \\
+\midrule
+Stability: same subtype across 20 runs & 99.0\,\% & 97.8\,\% & $+0.012$ [$-0.002$, $+0.025$] & equal \\
+Baseline AUC (pooled out-of-fold) & 0.574 & 0.723 & $-0.149$ [$-0.273$, $-0.022$] & inconclusive \\
+Baseline + 1 visit AUC (pooled) & 0.636 & 0.763 & $-0.127$ [$-0.245$, $-0.009$] & inconclusive \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=\linewidth]{fig_sex_gaps}
+\caption{Women-minus-men gaps with 95\,\% bootstrap intervals across all runs. The shaded band is the pre-set
+$\pm 0.10$ margin. Blue: the main (full-fit) result.}
+\label{fig:gaps}
+\end{figure}
+
+\textbf{Stability is equally reliable for women and men}: 99.0\,\% of women and 97.8\,\% of men receive the same
+subtype across the 20 runs (20-run adjusted Rand index $0.90 \pm 0.06$), a gap of 0.01 whose interval is ten times
+narrower than the margin (\Cref{tab:sex}). \textbf{Predictability is lower for women but not provably so}: the subtype
+of women is predicted less well from early visits in every analysis (\Cref{fig:gaps}), by 0.13--0.15 AUC in the main
+result, with women near chance at baseline (0.57). Both intervals exclude zero but cross the $-0.10$ margin, so the
+rule fixed in advance returns ``inconclusive''. The fast subtype contains 36\,\% of women (48/135) and 41\,\% of men
+(110/267).
+
+\subsection{Leakage-free prognosis test (RQ2): status}
+
+The AUCs above are reproduction metrics: the labels come from the full-cohort fit, which saw every patient's later
+visits. RQ2 is the cross-fitted test: five folds stratified by sex; in each, LTJMM, VaDER ($K=2$) and the classifier
+are fit on the training folds only, and held-out patients -- who never enter LTJMM or VaDER -- receive a subtype
+probability from their early visits, scored against their real later decline (top-quartile annualised change in
+MDS-UPDRS~II+III at 24--48 months), overall and by sex, next to a classifier that predicts rapid progression directly
+without subtypes. The pipeline is implemented and tested on made-up data.
+% TODO if results are in: On the first run (light fits), P(fast) from the baseline visit predicted rapid progression
+% in held-out patients with AUC X (women X, men X, gap X [CI], verdict); with one follow-up visit AUC X; direct
+% prediction without subtypes AUC X; the 30% of patients with the highest P(fast) contained X% rapid progressors
+% against a base rate of X%.
+% Otherwise: The first run is in progress; results go into the final report.

@@ -1,25 +1,19 @@
 \section{Timeline for the Remaining Work}
 \label{sec:timeline}
 
-% Course outline (midterm): "list a timeline plan for remaining work."
-
 \begin{table}[htb]
 \centering\small
-\caption{Status of the proposal's milestones and plan for weeks 6--8.}
+\caption{Milestone status and plan.}
 \label{tab:timeline}
-\begin{tabularx}{\linewidth}{@{}p{1.0cm}Xp{4.6cm}@{}}
+\begin{tabularx}{\linewidth}{@{}p{1.0cm}Xp{4.4cm}@{}}
 \toprule
 \textbf{Week} & \textbf{Milestone} & \textbf{Status / plan} \\
 \midrule
-1--2 & PPMI access; code on simulated data; metrics and margin; tables merged; cohort audit & Done (03~Nov~2026 data cut; 402 patients). \\
-3--4 & LTJMM; VaDER ($K=2$--$5$); reproduction of \citet{hahnel2024}; stability pipeline & Done (light and full fits; \Cref{sec:experiments}). GMM baseline moved to week 7. \\
+1--4 & PPMI access; cohort audit; LTJMM; VaDER; reproduction; stability pipeline & Done. GMM baseline moved to week 7. \\
 5 & Midterm report & This document. \\
-6 & Cross-fitted prognosis test (RQ2); by-sex prediction with bootstrap intervals & By-sex reliability done early. RQ2 pipeline implemented; first run [TODO: in progress / done]; full-MCMC confirmation per fold if time allows. Bootstrap stability on the cached fit. \\
-7 & Biomarkers (RQ3): CSF A$\beta_{42}$, p-tau, NfL, $\alpha$-synuclein SAA by subtype $\times$ sex, FDR-corrected; rule-based subtypes (RQ4); GMM baseline; ON/OFF sensitivity; synthetic trajectories & Biospecimen tables to download; RQ4 needs only items already in hand. \method{} remains a stretch goal. \\
-8 & Final report & Full-MCMC confirmation runs; data version stated; all numbers aggregate. \\
+6 & Cross-fitted prognosis test (RQ2); by-sex prediction with bootstrap intervals & By-sex done. RQ2 pipeline implemented; first run [TODO]. Bootstrap stability. \\
+7 & Biomarkers (RQ3); rule-based subtypes (RQ4); GMM baseline; ON/OFF sensitivity & Biospecimen tables to download; \method{} stays a stretch goal. \\
+8 & Final report & Full-MCMC confirmation runs. \\
 \bottomrule
 \end{tabularx}
 \end{table}
-
-\noindent\textbf{Compute.} Everything runs on a laptop: a light LTJMM fit is about one hour, so RQ2's five folds take
-an evening; VaDER and the prediction models take minutes on a cached fit. No cloud service is used for PPMI data.
