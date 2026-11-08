@@ -69,7 +69,7 @@ def _download(folder, n=40, seed=0):
         items = {c: int(rng.random() < 0.3) for c in C.RBD_CORE_ITEMS}
         rbd.append({"PATNO": p, "EVENT_ID": "BL", "INFODT": "06/2011", **items,
                     **{c: 0 for c in C.RBD_NEURO_ITEMS}})
-    pd.DataFrame(rbd).to_csv(folder / "REM_Sleep_Behavior_Disorder_Questionnaire_29Oct2026.csv", index=False)
+    pd.DataFrame(rbd).to_csv(folder / "REM_Sleep_Behavior_Disorder_Screening_Questionnaire_29Oct2026.csv", index=False)
     return patients
 
 

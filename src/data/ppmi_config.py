@@ -128,7 +128,7 @@ CRITERIA = {
 # src/pipelines/rq4_rule_based.py, so check_data and RQ1-RQ2 do not need it.
 # VERIFY all names and codes below against the PPMI data dictionary (they come from memory).
 # ---------------------------------------------------------------------------------------------
-RBD_TABLE = {"rbd": r"^rem_sleep_behavior_disorder_questionnaire"}   # REM Sleep Behavior Disorder Questionnaire
+RBD_TABLE = {"rbd": r"^rem_sleep_behavior_disorder_(screening_)?questionnaire"}   # PPMI: REM_Sleep_Behavior_Disorder_Screening_Questionnaire
 # RBDSQ items 1-6.4 and 7-9, each 0 = no, 1 = yes (one point each).                        VERIFY
 RBD_CORE_ITEMS = ["DRMVIVID", "DRMAGRAC", "DRMNOCTB", "SLPLMBMV", "SLPINJUR", "DRMVERBL",
                   "DRMFIGHT", "DRMUMV", "DRMOBJFL", "MVAWAKEN", "DRMREMEM", "SLPDSTRB"]
