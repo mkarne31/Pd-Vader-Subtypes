@@ -14,3 +14,12 @@
                                         [--refit-ltjmm] [--rq1-subtypes PATH] [--seed S] [--data-dir DIR] [--out DIR]
   ```
   Default output: `$PPMI_RESULTS_DIR/rq2` (`rq2_quick` with `--quick`). Light fit is about 67 min per fold (`--ltjmm fast`: about 25 min); `--parallel 2` runs two fold fits at once (about 3.5 h in all). `oof_predictions.csv` is patient level: never commit.
+- `rq4_rule_based.py`: RQ4, rule-based subtypes (Fereshtehnejad et al. 2017: mild motor-predominant, intermediate,
+  diffuse malignant) from baseline MDS-UPDRS II+III, MoCA, RBDSQ and SCOPA-AUT, compared with the RQ1 VaDER subtypes by sex.
+  ```
+  python -m src.pipelines.rq4_rule_based [--vader PATH] [--n-boot 2000] [--seed S] [--data-dir DIR] [--out DIR]
+  ```
+  Needs the REM Sleep Behavior Disorder Questionnaire CSV in `$PPMI_DATA_DIR` as well; `--vader` defaults to
+  `$PPMI_RESULTS_DIR/rq1/subtypes.csv` (skips the comparison if it is missing). Runs in about a minute, no CmdStan.
+  Output: `$PPMI_RESULTS_DIR/rq4/summary.json` (counts and metrics, cells below 5 shown as "<5") and `rule_subtypes.csv`
+  (patient level: never commit). VERIFY the RBDSQ column names and the rule against the data dictionary and the paper.

@@ -121,3 +121,18 @@ CRITERIA = {
     "baseline_date_range": ("2010-01-01", "2013-12-31"),
     "max_visit_date": "2020-12-31",
 }
+
+
+# ---------------------------------------------------------------------------------------------
+# RQ4: rule-based subtypes (Fereshtehnejad et al. 2017). Optional table, only used by
+# src/pipelines/rq4_rule_based.py, so check_data and RQ1-RQ2 do not need it.
+# VERIFY all names and codes below against the PPMI data dictionary (they come from memory).
+# ---------------------------------------------------------------------------------------------
+RBD_TABLE = {"rbd": r"^rem_sleep_behavior_disorder_(screening_)?questionnaire"}   # PPMI: REM_Sleep_Behavior_Disorder_Screening_Questionnaire
+# RBDSQ items 1-6.4 and 7-9, each 0 = no, 1 = yes (one point each).                        VERIFY
+RBD_CORE_ITEMS = ["DRMVIVID", "DRMAGRAC", "DRMNOCTB", "SLPLMBMV", "SLPINJUR", "DRMVERBL",
+                  "DRMFIGHT", "DRMUMV", "DRMOBJFL", "MVAWAKEN", "DRMREMEM", "SLPDSTRB"]
+# RBDSQ item 10: "I have / had a disease of the nervous system" - one point if any is yes.  VERIFY
+RBD_NEURO_ITEMS = ["STROKE", "HETRA", "PARKISM", "RLS", "NARCLPSY", "DEPRS", "EPILEPSY",
+                   "BRNINFM", "CNSOTH"]
+RBD_MAX = 13
