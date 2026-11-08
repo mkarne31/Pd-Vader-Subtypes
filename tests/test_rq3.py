@@ -1,0 +1,105 @@
+"""RQ3 tests: value parsing, regression helpers, and the pipeline on made-up PPMI-format files."""
+import json
+
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+
+from src.data import ppmi_config as C
+from src.eval import regression as reg
+from src.pipelines import rq3_biomarkers as rq3
+from tests.test_rq4 import _download
+
+
+def test_parse_value():
+    assert rq3.parse_value("12.5") == (12.5, False)
+    assert rq3.parse_value("<200") == (200.0, True)
+    assert rq3.parse_value(">1700") == (1700.0, True)
+    assert np.isnan(rq3.parse_value("below detection")[0])
+
+
+def test_ols_matches_lstsq():
+    rng = np.random.default_rng(0)
+    X = np.column_stack([np.ones(200), rng.normal(size=(200, 2))])
+    y = X @ [1.0, 2.0, -0.5] + rng.normal(size=200)
+    fit = reg.ols(y, X)
+    assert np.allclose(fit["coef"], np.linalg.lstsq(X, y, rcond=None)[0])
+    c = reg.contrast(fit, [0, 1, 0])
+    assert c["lower"] < 2.0 < c["upper"]
+
+
+def test_logit_matches_sklearn():
+    rng = np.random.default_rng(1)
+    x = rng.normal(size=(500, 2))
+    y = (rng.random(500) < 1 / (1 + np.exp(-(0.3 + x @ [1.0, -0.7])))).astype(float)
+    fit = reg.logit(y, np.column_stack([np.ones(500), x]))
+    sk = LogisticRegression(C=np.inf).fit(x, y)
+    assert fit["converged"]
+    assert np.allclose(fit["coef"], [sk.intercept_[0], *sk.coef_[0]], atol=1e-3)
+
+
+def test_bh_fdr():
+    q = reg.bh_fdr([0.01, 0.04, 0.03, np.nan])
+    assert np.allclose(q[:3], [0.03, 0.04, 0.04]) and np.isnan(q[3])
+
+
+def _bio_files(folder, patients, labels, seed=0):
+    """Long-format biospecimen file: p-tau higher in severe WOMEN only; Abeta42 no effect.
+    SAA mostly positive. Also a rule_subtypes-style labels file."""
+    rng = np.random.default_rng(seed)
+    rows, saa = [], []
+    for p, s in patients.items():
+        female = s["sex"] == 0
+        sev = labels[p]
+        ptau = np.exp(2.5 + (0.6 if (sev and female) else 0) + rng.normal(0, 0.3))
+        rows += [{"PATNO": p, "CLINICAL_EVENT": "BL", "TYPE": "Cerebrospinal Fluid", "TESTNAME": "pTau",
+                  "TESTVALUE": f"{ptau:.2f}"},
+                 {"PATNO": p, "CLINICAL_EVENT": "BL", "TYPE": "Cerebrospinal Fluid", "TESTNAME": "ABeta 1-42",
+                  "TESTVALUE": f"{800 + rng.normal(0, 150):.1f}"},
+                 {"PATNO": p, "CLINICAL_EVENT": "BL", "TYPE": "Serum", "TESTNAME": "NfL",
+                  "TESTVALUE": "<5" if rng.random() < 0.05 else f"{np.exp(2.3 + rng.normal(0, .4)):.2f}"}]
+        saa.append({"PATNO": p, "CLINICAL_EVENT": "BL", "SAA_Status": "Positive" if rng.random() < 0.8 else "Negative"})
+    pd.DataFrame(rows).to_csv(folder / "Current_Biospecimen_Analysis_Results_29Oct2026.csv", index=False)
+    pd.DataFrame(saa).to_csv(folder / "SAA_Biospecimen_Analysis_Results_29Oct2026.csv", index=False)
+
+
+def test_pipeline_finds_planted_interaction(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    patients = _download(data, n=300, seed=4)
+    rng = np.random.default_rng(5)
+    labels = {p: int(rng.random() < 0.4) for p in patients}
+    _bio_files(data, patients, labels)
+    lab_file = tmp_path / "subtypes.csv"
+    pd.DataFrame({C.ID: list(labels), "fast": list(labels.values())}).to_csv(lab_file, index=False)
+
+    summary, rows = rq3.run(data, "vader", lab_file, log=lambda *a: None)
+    json.dumps(rq3._jsonable(summary), allow_nan=False)
+    b = summary["biomarkers"]
+    assert b["csf_ptau"]["interaction"]["p"] < 0.01            # planted: women only
+    assert b["csf_ptau"]["in_women"]["exp_estimate"] > 1.4
+    assert b["csf_ptau"]["in_men"]["lower"] < 0 < b["csf_ptau"]["in_men"]["upper"]
+    assert b["csf_abeta42"]["interaction"]["p"] > 0.01          # no effect planted
+    assert b["serum_nfl"]["source"]["n_censored_rows"] > 0
+    assert "overall" in b["saa_positive"] or "skipped" in b["saa_positive"]
+    assert all("p_fdr" in b[n]["interaction"] for n in b if "interaction" in b[n])
+    assert len(rows) == summary["n_patients"]
+    table = rq3.results_table(summary)
+    assert set(table["biomarker"]) == set(b)
+
+
+def test_rule_labels_drop_unclassified(tmp_path):
+    f = tmp_path / "rule_subtypes.csv"
+    pd.DataFrame({C.ID: [1, 2, 3], "rule_subtype": ["diffuse_malignant", "intermediate", "unclassified"]}).to_csv(f, index=False)
+    lab, _ = rq3.load_labels("rule", f)
+    assert lab.loc[1] == 1 and lab.loc[2] == 0 and np.isnan(lab.loc[3])
+
+
+def test_constant_covariates_are_dropped():
+    rng = np.random.default_rng(2)
+    n = 400
+    s, f = rng.integers(0, 2, n).astype(float), rng.integers(0, 2, n).astype(float)
+    y = (rng.random(n) < 0.8).astype(float)
+    age = np.full(n, 60.9166666) + 1e-14 * rng.normal(size=n)     # float noise only
+    res = rq3.analyse(y, s, f, age, np.full(n, 0.4), binary=True, log_scale=False)
+    assert "skipped" not in res and res["covariates_used"] == 0
