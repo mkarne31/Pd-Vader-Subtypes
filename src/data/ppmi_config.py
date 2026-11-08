@@ -136,3 +136,29 @@ RBD_CORE_ITEMS = ["DRMVIVID", "DRMAGRAC", "DRMNOCTB", "SLPLMBMV", "SLPINJUR", "D
 RBD_NEURO_ITEMS = ["STROKE", "HETRA", "PARKISM", "RLS", "NARCLPSY", "DEPRS", "EPILEPSY",
                    "BRNINFM", "CNSOTH"]
 RBD_MAX = 13
+
+
+# ---------------------------------------------------------------------------------------------
+# RQ3: biomarkers. Optional tables, only used by src/pipelines/rq3_biomarkers.py.
+# VERIFY all names below: run `python -m src.pipelines.rq3_biomarkers --list-tests` on the download
+# (it prints column names and assay names with patient counts only) and adjust.
+# ---------------------------------------------------------------------------------------------
+BIO_TABLES = {"biospecimen": r"^current_biospecimen_analysis_results",
+              "saa": r"^saa_biospecimen_analysis_results"}
+BIO_EVENT_COL = "CLINICAL_EVENT"      # BL, SC, V04, ... (biospecimen tables use this, not EVENT_ID)   VERIFY
+BIO_TYPE_COL = "TYPE"                 # e.g. "Cerebrospinal Fluid", "Serum", "Plasma"                 VERIFY
+BIO_TEST_COL = "TESTNAME"             # assay name                                                    VERIFY
+BIO_VALUE_COL = "TESTVALUE"           # number, sometimes "<x" or ">x" (below / above the assay range) VERIFY
+# Each continuous biomarker: regular expressions (case-insensitive) for the sample type and the assay
+# name, and whether to analyse it on the log scale (skewed markers).                               VERIFY
+BIOMARKERS = {
+    "csf_abeta42": {"type": r"cerebrospinal|csf", "test": r"a?beta.{0,3}1.?42|^abeta", "log": False},
+    "csf_ptau":    {"type": r"cerebrospinal|csf", "test": r"p.?tau", "log": True},
+    "csf_ttau":    {"type": r"cerebrospinal|csf", "test": r"^t.?tau|^total.?tau", "log": True},
+    "csf_nfl":     {"type": r"cerebrospinal|csf", "test": r"\bnfl\b|neurofilament", "log": True},
+    "serum_nfl":   {"type": r"serum|plasma", "test": r"\bnfl\b|neurofilament", "log": True},
+}
+SAA_EVENT_COL = "CLINICAL_EVENT"      # VERIFY
+SAA_STATUS_COL = "SAA_Status"         # VERIFY
+SAA_POSITIVE = ["positive"]           # lower-case values counted as positive                         VERIFY
+SAA_NEGATIVE = ["negative"]           # anything else (e.g. inconclusive) is treated as missing        VERIFY

@@ -26,3 +26,14 @@
 - `sim_detectable_gap.py`: detectable-gap simulation for RQ2 (synthetic data only, no PPMI): which women-minus-men AUC gaps
   the bootstrap and ±0.10 rule can call "different" or "equal" with 135 women and 267 men, and how the interval narrows
   with more women. `python -m src.pipelines.sim_detectable_gap [--quick]`, about 3 minutes. Results: `docs/sim_detectable_gap.md`.
+- `rq3_biomarkers.py`: RQ3, baseline biomarkers (CSF Aβ42, p-tau, total tau, NfL; serum NfL; α-synuclein SAA) by
+  subtype × sex: one model per marker with a subtype × sex interaction, adjusted for age and disease duration, FDR across
+  markers. Labels: `--labels vader` (RQ1 `subtypes.csv`, fast vs slow), `rule` (RQ4 `rule_subtypes.csv`, diffuse
+  malignant vs the rest), or `auto` (VaDER if available).
+  ```
+  python -m src.pipelines.rq3_biomarkers --list-tests          # check sample types / assay names first (counts only)
+  python -m src.pipelines.rq3_biomarkers [--labels {auto,vader,rule}] [--subtypes PATH] [--data-dir DIR] [--out DIR]
+  ```
+  Needs "Current Biospecimen Analysis Results" and "SAA Biospecimen Analysis Results" in `$PPMI_DATA_DIR`. About a
+  minute, no CmdStan. Output: `$PPMI_RESULTS_DIR/rq3_<labels>/summary.json` and `results.csv` (aggregate; cells under 5
+  hidden) and `biomarker_values.csv` (patient level: never commit). VERIFY the BIO_* and SAA_* names in `ppmi_config.py`.
