@@ -23,3 +23,6 @@
   `$PPMI_RESULTS_DIR/rq1/subtypes.csv` (skips the comparison if it is missing). Runs in about a minute, no CmdStan.
   Output: `$PPMI_RESULTS_DIR/rq4/summary.json` (counts and metrics, cells below 5 shown as "<5") and `rule_subtypes.csv`
   (patient level: never commit). VERIFY the RBDSQ column names and the rule against the data dictionary and the paper.
+- `sim_detectable_gap.py`: detectable-gap simulation for RQ2 (synthetic data only, no PPMI): which women-minus-men AUC gaps
+  the bootstrap and ±0.10 rule can call "different" or "equal" with 135 women and 267 men, and how the interval narrows
+  with more women. `python -m src.pipelines.sim_detectable_gap [--quick]`, about 3 minutes. Results: `docs/sim_detectable_gap.md`.
