@@ -1,6 +1,7 @@
 """RQ4: rule-based subtypes (Fereshtehnejad et al. 2017) vs VaDER subtypes, by sex.
 
     python -m src.pipelines.rq4_rule_based [--data-dir DIR] [--vader PATH] [--out DIR] [--seed S]
+                                           [--ties {intermediate,mild}]
 
 Run it in a plain terminal (no AI tools: it reads PPMI data). It needs the RQ1 cohort tables plus
 the REM Sleep Behavior Disorder Questionnaire CSV in $PPMI_DATA_DIR. If --vader (default
@@ -14,6 +15,9 @@ Questions answered:
   3. Do the two methods agree (cross-table, adjusted Rand index)?
   4. Does the sex difference depend on the method? Paired bootstrap of
      (rule-based sex difference) - (VaDER sex difference) on the same patients.
+  5. Sensitivity: how many patients sit exactly at a cut-off, and the split (and question 2) when a score at
+     the cut-off counts as not severe (--ties mild) instead of ruling out "mild" (default), next to the split
+     Fereshtehnejad et al. 2017 report for PPMI (223 / 146 / 52 of 421).
 
 Outputs in $PPMI_RESULTS_DIR/rq4:
   summary.json          counts and metrics only (cells below 5 patients are shown as "<5")
@@ -85,7 +89,22 @@ def method_difference(sev_a, sev_b, female, n_boot, seed):
             "interval_excludes_0": bool(lo > 0 or hi < 0)}
 
 
-def run(data_folder, vader_path=None, n_boot=2000, seed=0, log=print):
+def split_counts(labels, female):
+    out = {}
+    for name in R.ORDER + [R.UNCLASSIFIED]:
+        sel = labels == name
+        out[name] = {"all": small(sel.sum()), "women": small((sel & (female == 1)).sum()),
+                     "men": small((sel & (female == 0)).sum())}
+    return out
+
+
+def split_percent(labels):
+    classified = labels != R.UNCLASSIFIED
+    n = int(classified.sum())
+    return {name: round(100 * float(np.mean(labels[classified] == name)), 1) if n else None for name in R.ORDER}
+
+
+def run(data_folder, vader_path=None, n_boot=2000, seed=0, ties="intermediate", log=print):
     log("1. Loading the cohort (Hahnel et al. rules) ...")
     data = ppmi.load(data_folder)
     patients, visits = data["patients"], data["visits"]
@@ -99,14 +118,11 @@ def run(data_folder, vader_path=None, n_boot=2000, seed=0, log=print):
     rbd, rbd_file = baseline_rbd(data_folder, subjects)
 
     log("3. Rule-based subtypes ...")
-    labels, cuts = R.classify(motor, moca, rbd, scopa)
+    labels, cuts = R.classify(motor, moca, rbd, scopa, ties=ties)
+    other_ties = "mild" if ties == "intermediate" else "intermediate"
+    labels_other, _ = R.classify(motor, moca, rbd, scopa, cuts=cuts, ties=other_ties)
     classified = labels != R.UNCLASSIFIED
-
-    counts = {}
-    for name in R.ORDER + [R.UNCLASSIFIED]:
-        sel = labels == name
-        counts[name] = {"all": small(sel.sum()), "women": small((sel & (female == 1)).sum()),
-                        "men": small((sel & (female == 0)).sum())}
+    counts = split_counts(labels, female)
 
     fc = female[classified]
     sev_rule = (labels[classified] == R.DIFFUSE).astype(float)
@@ -117,8 +133,25 @@ def run(data_folder, vader_path=None, n_boot=2000, seed=0, log=print):
         "missing_baseline": {"motor": int(np.isnan(motor).sum()), "moca": int(np.isnan(moca).sum()),
                              "rbdsq": int(np.isnan(rbd).sum()), "scopa": int(np.isnan(scopa).sum())},
         "cutoffs": cuts,
+        "ties": ties,
         "subtype_counts": counts,
+        "subtype_percent": split_percent(labels),
         "rule_sex": rate_gap(sev_rule, fc, n_boot, seed),
+    }
+    cl_other = labels_other != R.UNCLASSIFIED
+    ref = R.FERESHTEHNEJAD_2017_PPMI
+    summary["tie_sensitivity"] = {
+        "patients_exactly_at_cutoff": {k: small(v) for k, v in R.at_cutoff(motor, moca, rbd, scopa, cuts).items()},
+        "other_rule": other_ties,
+        "subtype_counts": split_counts(labels_other, female),
+        "subtype_percent": split_percent(labels_other),
+        "rule_sex": rate_gap((labels_other[cl_other] == R.DIFFUSE).astype(float), female[cl_other], n_boot, seed),
+        "n_patients_changing_subtype": int(np.sum(labels != labels_other)),
+        "fereshtehnejad_2017_ppmi": {"counts": ref, "n": sum(ref.values()),
+                                     "percent": {k: round(100 * v / sum(ref.values()), 1) for k, v in ref.items()}},
+        "note": "Diffuse malignant needs scores ABOVE a cut-off, so the tie rule moves patients only between mild "
+                "and intermediate; the diffuse malignant rows (and the sex gap) can change only through "
+                "unclassified patients.",
     }
 
     if vader_path is not None and Path(vader_path).is_file():
@@ -147,7 +180,8 @@ def run(data_folder, vader_path=None, n_boot=2000, seed=0, log=print):
         log(f"4. No VaDER subtypes at {vader_path}: skipping the comparison.")
 
     rows = pd.DataFrame({C.ID: subjects, "female": female, "motor": motor, "moca": moca,
-                         "rbdsq": rbd, "scopa": scopa, "rule_subtype": labels})
+                         "rbdsq": rbd, "scopa": scopa, "rule_subtype": labels,
+                         f"rule_subtype_ties_{other_ties}": labels_other})
     return summary, rows
 
 
@@ -170,6 +204,8 @@ def main():
     ap.add_argument("--out", default=None, help="default: $PPMI_RESULTS_DIR/rq4")
     ap.add_argument("--n-boot", type=int, default=2000)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--ties", choices=list(R.TIES), default="intermediate",
+                    help="a score exactly at its cut-off: rules out mild (default) or counts as not severe")
     args = ap.parse_args()
 
     folder = data_dir(args.data_dir)
@@ -178,7 +214,7 @@ def main():
     vader = args.vader or os.path.join(os.environ.get("PPMI_RESULTS_DIR") or "~/PPMI/results", "rq1", "subtypes.csv")
     vader = outside_repo(vader, "VaDER subtypes file")
 
-    summary, rows = run(folder, vader, n_boot=args.n_boot, seed=args.seed)
+    summary, rows = run(folder, vader, n_boot=args.n_boot, seed=args.seed, ties=args.ties)
     (out / "summary.json").write_text(json.dumps(_jsonable(summary), indent=2, allow_nan=False))
     rows.to_csv(out / "rule_subtypes.csv", index=False)
 
@@ -188,6 +224,11 @@ def main():
     g = summary["rule_sex"]
     print(f"\nDiffuse malignant: women {g['women_severe_%']}%, men {g['men_severe_%']}% "
           f"(women - men {g['estimate']:+.3f} [{g['lower']:+.3f}, {g['upper']:+.3f}])")
+    t = summary["tie_sensitivity"]
+    print(f"\nSplit (% of classified): ours ({summary['ties']}) {summary['subtype_percent']}; "
+          f"ties -> {t['other_rule']} {t['subtype_percent']}; Fereshtehnejad 2017 {t['fereshtehnejad_2017_ppmi']['percent']}")
+    print(f"Patients exactly at a cut-off: {t['patients_exactly_at_cutoff']}; "
+          f"{t['n_patients_changing_subtype']} patients change subtype under the other tie rule")
     if "comparison" in summary:
         cmp_ = summary["comparison"]
         print(f"\nVaDER comparison on {cmp_['n_both']} patients: ARI {cmp_['ari_3_vs_2']:.3f}")

@@ -90,6 +90,12 @@ def test_pipeline_end_to_end(tmp_path):
     assert cmp_["n_both"] == summary["n_classified"]
     d = cmp_["rule_minus_vader_sex_gap"]
     assert d["lower"] <= d["estimate"] <= d["upper"]
+    t = summary["tie_sensitivity"]
+    assert t["other_rule"] == "mild" and "rule_subtype_ties_mild" in rows.columns
+    assert t["fereshtehnejad_2017_ppmi"]["n"] == 421
+    assert t["n_patients_changing_subtype"] == int((rows["rule_subtype"] != rows["rule_subtype_ties_mild"]).sum())
+    s2, rows2 = rq4.run(data, vader, n_boot=20, ties="mild", log=lambda *a: None)
+    assert (rows2["rule_subtype"] == rows["rule_subtype_ties_mild"]).all()
 
 
 def test_pipeline_without_vader(tmp_path):
@@ -102,3 +108,25 @@ def test_pipeline_without_vader(tmp_path):
 
 def test_small_cells_hidden():
     assert rq4.small(3) == "<5" and rq4.small(0) == 0 and rq4.small(12) == 12
+
+
+def test_tie_rule_moves_patients_between_mild_and_intermediate_only():
+    cuts = CUTS
+    one = lambda ties, *x: R.classify(*(np.array([v], float) for v in x), cuts=cuts, ties=ties)[0][0]  # noqa: E731
+    assert one("intermediate", 30, 28, 2, 5) == R.INTERMEDIATE          # motor exactly at the cut-off
+    assert one("mild", 30, 28, 2, 5) == R.MILD
+    assert one("mild", 20, 25, 5, 10) == R.MILD                          # every score at its cut-off
+    assert one("mild", 40, 28, 2, 5) == R.INTERMEDIATE                   # severe motor stays intermediate
+    assert one("mild", 40, 20, 2, 5) == R.DIFFUSE
+    assert one("mild", 30, np.nan, 2, 5) == R.UNCLASSIFIED               # mild or intermediate (MoCA decides)
+    assert one("mild", 20, np.nan, 2, 5) == R.UNCLASSIFIED               # mild or intermediate: undecided
+    rng = np.random.default_rng(0)
+    x = [rng.integers(0, 10, 300).astype(float) for _ in range(4)]
+    a, c = R.classify(*x, ties="intermediate")
+    b, _ = R.classify(*x, ties="mild")
+    assert np.array_equal(a == R.DIFFUSE, b == R.DIFFUSE)
+    assert (b == R.MILD).sum() > (a == R.MILD).sum()
+    assert sum(R.at_cutoff(*x, c).values()) > 0
+    import pytest
+    with pytest.raises(ValueError):
+        R.classify(*x, ties="other")

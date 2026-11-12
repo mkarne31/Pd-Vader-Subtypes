@@ -2,6 +2,9 @@
 
 *5 November 2026. Start here. The details are in [`progress_report.md`](progress_report.md).*
 
+*Update 12 Nov: this file describes the state before the real-data runs. For where RQ1-4 stand now, read
+[`status_by_rq.md`](status_by_rq.md).*
+
 The project is now one student (Vikram) working with Claude Code. 
 
 ## In short

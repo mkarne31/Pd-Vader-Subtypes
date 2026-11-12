@@ -151,3 +151,78 @@ def test_list_tests_shows_cohort_assays_by_project(tmp_path):
     assert f"LAB_QC_FLAG = PASS: {n} patients" in text
     assert f"Cerebrospinal Fluid | RT-QuIC | Type 1 | 500 | Positive | {n}" in text
     assert "812.3" not in text and "9123.4" not in text                    # no measured values
+
+
+def _multi_panel_file(folder, cohort):
+    """Two CSF p-tau panels (the bigger one should win), ABeta40 next to ABeta42, plasma and serum NfL, a QC
+    flag, and SAA in CSF plus skin (skin must be ignored)."""
+    rows, saa = [], []
+    for i, p in enumerate(cohort):
+        base = {"PATNO": p, "CLINICAL_EVENT": "BL"}
+        csf = {**base, "TYPE": "Cerebrospinal Fluid"}
+        rows += [{**csf, "TESTNAME": "ABeta42", "TESTVALUE": "800", "PROJECTID": 177, "UNITS": "pg/mL"},
+                 {**csf, "TESTNAME": "ABeta40", "TESTVALUE": "9000", "PROJECTID": 177, "UNITS": "pg/mL"},
+                 {**csf, "TESTNAME": "pTau181", "TESTVALUE": "20", "PROJECTID": 177, "UNITS": "pg/mL"},
+                 {**base, "TYPE": "Plasma", "TESTNAME": "NFL", "TESTVALUE": "11", "PROJECTID": 200, "UNITS": "pg/mL"},
+                 {**csf, "TESTNAME": "LAB_QC_FLAG", "TESTVALUE": "FAIL" if i < 4 else "PASS", "PROJECTID": 177,
+                  "UNITS": ""}]
+        if i % 2 == 0:                                          # smaller panel and serum NfL: half the cohort
+            rows += [{**csf, "TESTNAME": "pTau", "TESTVALUE": "1000", "PROJECTID": 125, "UNITS": "pg/mL"},
+                     {**base, "TYPE": "Serum", "TESTNAME": "NfL", "TESTVALUE": "99", "PROJECTID": 300,
+                      "UNITS": "pg/mL"}]
+        saa += [{**base, "TYPE": "Cerebrospinal Fluid", "SAAMethod": "RT-QuIC", "PROJECTID": 500,
+                 "SAA_Status": "Positive"},
+                {**base, "TYPE": "Skin", "SAAMethod": "RT-QuIC", "PROJECTID": 600, "SAA_Status": "Negative"}]
+    pd.DataFrame(rows).to_csv(folder / "Current_Biospecimen_Analysis_Results_11Nov2026.csv", index=False)
+    pd.DataFrame(saa).to_csv(folder / "SAA_Biospecimen_Analysis_Results_11Nov2026.csv", index=False)
+
+
+def test_one_assay_per_marker_and_saa_csf_only(tmp_path, monkeypatch):
+    from src.data import ppmi
+    data = tmp_path / "data"
+    data.mkdir()
+    _download(data, n=40, seed=7)
+    cohort = list(ppmi.load(data)["patients"].index)
+    _multi_panel_file(data, cohort)
+    bio = pd.read_csv(data / "Current_Biospecimen_Analysis_Results_11Nov2026.csv")
+    vals, info = rq3.baseline_biomarkers(bio, cohort)
+    assert (vals["csf_abeta42"] == 800).all()                               # ABeta40 not averaged in
+    assert (vals["csf_ptau"] == 20).all()                                   # bigger p-tau panel chosen
+    assert info["csf_ptau"]["assay"]["PROJECTID"] == "177"
+    assert info["csf_ptau"]["other_matching_assays"][0]["TESTNAME"] == "pTau"
+    assert (vals["plasma_nfl"] == 11).all() and vals["serum_nfl"].notna().sum() == (len(cohort) + 1) // 2
+    assert (vals["serum_nfl"].dropna() == 99).all()                         # serum and plasma kept apart
+    assert info["plasma_gfap"]["family"] == "exploratory" and vals["plasma_gfap"].isna().all()
+
+    monkeypatch.setattr(C, "BIOMARKERS", {**C.BIOMARKERS, "csf_ptau": {**C.BIOMARKERS["csf_ptau"], "project": 125}})
+    vals, info = rq3.baseline_biomarkers(bio, cohort)
+    assert (vals["csf_ptau"].dropna() == 1000).all()                        # pinned to the other panel
+
+    monkeypatch.setattr(C, "BIO_QC_EXCLUDE", ["fail"])
+    vals, info = rq3.baseline_biomarkers(bio, cohort)
+    assert vals["csf_abeta42"].isna().sum() == 4 and info["csf_abeta42"]["n_patients_dropped_by_qc"] == 4
+    assert vals["plasma_nfl"].notna().all()                                 # QC flag is per sample type
+
+    saa = pd.read_csv(data / "SAA_Biospecimen_Analysis_Results_11Nov2026.csv")
+    pos, sinfo = rq3.baseline_saa(saa, cohort)
+    assert (pos == 1).all() and sinfo["assay"]["PROJECTID"] == "500"
+
+
+def test_matched_by_uses_full_names():
+    assert rq3._matched_by("Cerebrospinal Fluid", "ABeta40") == "-"
+    assert rq3._matched_by("Cerebrospinal Fluid", "ABeta 1-42") == "csf_abeta42"
+    assert rq3._matched_by("Plasma", "NFL") == "plasma_nfl" and rq3._matched_by("Serum", "NfL") == "serum_nfl"
+    assert rq3._matched_by("Plasma", "Ptau217p") == "plasma_ptau217"
+    assert rq3._matched_by("Cerebrospinal Fluid", "eMTBR-TAU243") == "-"
+
+
+def test_project_pin_with_blank_project_ids(monkeypatch):
+    """Review fix: pinning a project must not crash when some PROJECTID cells are empty."""
+    bio = pd.DataFrame({"PATNO": [1, 2, 3, 4, 5, 6], "CLINICAL_EVENT": ["BL"] * 6,
+                        "TYPE": ["Cerebrospinal Fluid"] * 6, "TESTNAME": ["pTau"] * 6,
+                        "TESTVALUE": ["10", "11", "12", "13", "14", "15"],
+                        "PROJECTID": [177, None, 177, None, 177, 125]})
+    monkeypatch.setattr(C, "BIOMARKERS", {"csf_ptau": {**C.BIOMARKERS["csf_ptau"], "project": 177}})
+    vals, info = rq3.baseline_biomarkers(bio, [1, 2, 3, 4, 5, 6])
+    assert vals["csf_ptau"].notna().tolist() == [True, False, True, False, True, False]
+    assert info["csf_ptau"]["assay"]["PROJECTID"] == "177"

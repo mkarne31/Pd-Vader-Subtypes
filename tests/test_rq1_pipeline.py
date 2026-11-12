@@ -140,3 +140,27 @@ def test_one_failed_vader_fit_counts_as_failed_splits(monkeypatch):
     row = sub["prediction_strength"]["table"][0]
     assert row["n_failed_splits"] == 2 and row["n_splits_total"] == 6
     assert sub["prediction_strength"]["best_k"] == 2 and not sub["fallback_to_k2"]
+
+
+def test_keep_on_part3_switches_the_rule_and_restores_it(tmp_path, monkeypatch):
+    """--keep-on-part3: ON-only visits keep their Part III score while the run lasts; the module flag is restored."""
+    from src.data import ppmi
+    from src.data import ppmi_config as C
+
+    exam = pd.DataFrame({"PATNO": [1, 1, 2], "EVENT_ID": ["BL", "V04", "V04"], "INFODT": ["01/2012"] * 3,
+                         "NP3TOT": [10, 30, 25], "PDSTATE": ["", "ON", "OFF"], "PDTRTMNT": [0, 1, 1]})
+    assert C.DROP_ON_ONLY_PART3 is True
+    assert ppmi.select_part3_exam(exam).set_index(["PATNO", "EVENT_ID"]).loc[(1, "V04"), "NP3TOT"] != 30
+
+    seen = {}
+
+    def fake_main(args):
+        seen["flag"] = C.DROP_ON_ONLY_PART3
+        seen["v04"] = ppmi.select_part3_exam(exam).set_index(["PATNO", "EVENT_ID"]).loc[(1, "V04"), "NP3TOT"]
+        raise RuntimeError("stop after the check")
+
+    monkeypatch.setattr(rq1, "_main", fake_main)
+    import pytest
+    with pytest.raises(RuntimeError):
+        rq1.main(["--keep-on-part3", "--out", str(tmp_path / "x")])
+    assert seen == {"flag": False, "v04": 30} and C.DROP_ON_ONLY_PART3 is True

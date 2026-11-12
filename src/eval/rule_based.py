@@ -12,6 +12,12 @@ Four baseline scores, each turned into a "severe" flag by the 75th percentile of
     mild motor-predominant  all four scores strictly below the cut-off (above it for MoCA)
     intermediate            everyone else (including scores exactly at a cut-off)
 
+Ties. The paper says "below the 75th percentile" for mild and "> 75th percentile" for severe, which leaves
+patients exactly AT a cut-off in neither group (ties="intermediate", our default). MoCA, RBDSQ and the UPDRS are
+integer scores, so many patients sit exactly at a percentile. ties="mild" counts a score at the cut-off as
+not severe, so mild = no score above its cut-off (the sensitivity analysis). Fereshtehnejad et al. 2017
+report 223 mild / 146 intermediate / 52 diffuse malignant of 421 PPMI patients (FERESHTEHNEJAD_2017_PPMI).
+
 A patient with missing scores is classified only when the known scores already decide the subtype
 (e.g. severe motor + severe RBD is diffuse malignant whatever cognition is); otherwise
 "unclassified". VERIFY the criteria against the paper before reporting results.
@@ -22,6 +28,8 @@ import pandas as pd
 MILD, INTERMEDIATE, DIFFUSE, UNCLASSIFIED = ("mild_motor_predominant", "intermediate",
                                             "diffuse_malignant", "unclassified")
 ORDER = [MILD, INTERMEDIATE, DIFFUSE]
+TIES = ("intermediate", "mild")
+FERESHTEHNEJAD_2017_PPMI = {MILD: 223, INTERMEDIATE: 146, DIFFUSE: 52}     # Brain 140:1959, abstract; n = 421
 
 
 def rbdsq_total(df, core_items, neuro_items):
@@ -52,8 +60,18 @@ def _flags(x, cut, worse_is_high=True):
     return severe, below
 
 
-def classify(motor, moca, rbd, scopa, cuts=None, pct=75):
-    """Rule-based subtype per patient. Returns (labels as an object array, cut-offs used)."""
+def at_cutoff(motor, moca, rbd, scopa, cuts):
+    """Number of patients exactly at each cut-off (the ones the tie rule decides about)."""
+    return {name: int(np.sum(np.asarray(x, dtype=float) == cuts[name]))
+            for name, x in (("motor", motor), ("moca", moca), ("rbd", rbd), ("scopa", scopa))}
+
+
+def classify(motor, moca, rbd, scopa, cuts=None, pct=75, ties="intermediate"):
+    """Rule-based subtype per patient. Returns (labels as an object array, cut-offs used).
+
+    ties: "intermediate" (a score exactly at its cut-off rules out mild) or "mild" (it counts as not severe)."""
+    if ties not in TIES:
+        raise ValueError(f"ties must be one of {TIES}")
     cuts = cuts or cutoffs(motor, moca, rbd, scopa, pct)
     m_sev, m_low = _flags(motor, cuts["motor"])
     c_sev, c_low = _flags(moca, cuts["moca"], worse_is_high=False)
@@ -65,7 +83,10 @@ def classify(motor, moca, rbd, scopa, cuts=None, pct=75):
     all_nm_severe = np.all(nm_sev == 1, axis=0)
     diffuse = ((m_sev == 1) & any_nm_severe) | all_nm_severe
 
-    lows = np.vstack([m_low, c_low, r_low, a_low])
+    if ties == "intermediate":
+        lows = np.vstack([m_low, c_low, r_low, a_low])
+    else:                                                # not severe (at or below the cut-off) is enough
+        lows = 1.0 - np.vstack([m_sev, c_sev, r_sev, a_sev])
     mild = np.all(lows == 1, axis=0)
 
     # can diffuse malignant still happen with the missing scores filled in the worst way?

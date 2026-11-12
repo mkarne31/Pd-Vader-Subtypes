@@ -138,7 +138,7 @@ def _tensors(X, M, sex):
 
 def fit(X, M, sex=None, n_clusters=2, latent_dim=2, hidden=32, cond=False,
         pretrain_epochs=10, epochs=50, lr=1e-3, batch=64, seed=0, warmup=0,
-        clip_norm=5.0, verbose=False, early_stopping=(0.03, 8)):
+        clip_norm=5.0, verbose=False, early_stopping=(0.03, 8), balance_sex=False):
     """Train VaDER on (X, M). All preprocessing must already be fit on these patients only.
 
     Defaults follow Hahnel et al. 2024 (10 pretrain epochs, 50 epochs, no KL warm-up).
@@ -146,6 +146,11 @@ def fit(X, M, sex=None, n_clusters=2, latent_dim=2, hidden=32, cond=False,
     once `window` values of r exist, stop when their mean over the last `window` epochs is < ratio.
     None disables it. The returned model has `n_epochs_trained` (phase-2 epochs run) and
     `loss_history` (mean training loss per phase-2 epoch).
+
+    balance_sex=True (needs `sex`, both sexes present): every epoch draws n patients WITH replacement,
+    each woman with probability 1 / (2 n_women) and each man with 1 / (2 n_men), so the two sexes are
+    equally represented in training on average (sex-balanced sampling; works with or without cond).
+    The default (False) shuffles every patient once per epoch, exactly as before the option existed.
     """
     torch.manual_seed(seed)
     np.random.seed(seed)
@@ -154,9 +159,21 @@ def fit(X, M, sex=None, n_clusters=2, latent_dim=2, hidden=32, cond=False,
     X, M, S = _tensors(X, M, sex)
     n = len(X)
     gen = torch.Generator().manual_seed(seed)
+    weights = None
+    if balance_sex:
+        if sex is None:
+            raise ValueError("balance_sex=True needs `sex`")
+        s = np.asarray(sex, dtype=float)
+        n_w, n_m = int((s == 1).sum()), int((s == 0).sum())
+        if n_w == 0 or n_m == 0 or n_w + n_m != n:
+            raise ValueError("balance_sex=True needs sex coded 0/1 with both sexes present")
+        weights = torch.tensor(np.where(s == 1, 0.5 / n_w, 0.5 / n_m), dtype=torch.float64)
 
     def batches():
-        idx = torch.randperm(n, generator=gen)
+        if weights is None:
+            idx = torch.randperm(n, generator=gen)
+        else:
+            idx = torch.multinomial(weights, n, replacement=True, generator=gen)
         for i in range(0, n, batch):
             j = idx[i:i + batch]
             yield X[j], M[j], S[j]
