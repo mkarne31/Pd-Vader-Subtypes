@@ -17,6 +17,7 @@ live outside the repo in `$PPMI_RESULTS_DIR` (patient-level files; never commit)
 | 8 | finished by 11 Nov (162 min) | RQ2 cross-fitted prognosis run, `fast` LTJMM | `rq2/` |
 | 9 | 11 Nov | RQ4 rule-based subtypes (Fereshtehnejad 2017) vs VaDER | `rq4/` |
 | 10 | 11 Nov | RQ3 `--list-tests` on the new biospecimen and SAA tables (assay check, no models) | — |
+| 11 | finished 12 Nov (about 8.3 h) | RQ2 cross-fitted prognosis run, `light` LTJMM (main RQ2 result) | `rq2_light/` |
 
 ---
 
@@ -166,6 +167,34 @@ Tested on made-up data. **First real run pending** — record it here as run 8.
 - **Next:** `--list-tests` now counts the cohort's baseline rows by assay, project and units (branch
   `rq3-assay-check`); run it, then pin each marker to one assay and project.
 
+## 11. RQ2 cross-fitted prognosis, `light` LTJMM — finished 12 Nov (about 8.3 h)
+
+`python -m src.pipelines.rq2_prognosis --rq1-subtypes .../rq1/subtypes.csv --out .../rq2_light` (one fold at a time)
+
+- **Settings:** as run 8, but LTJMM `light` = 4 × (2,500 + 2,500), thin 10: the setting that runs 3 and 4 checked
+  against the full fit. Same folds, seed and outcome (331 patients with an outcome, 85 rapid; women 24 / 105, men
+  61 / 226).
+- **LTJMM:** every fold converged (R-hat 1.013–1.016, 0 divergences, no warnings in `run.log`). Folds 1–4 took
+  54–57 min each; fold 0 took 274 min (the laptop probably slept), so about 8.3 h in all.
+- **Fold subtypes:** fast 43–47 % of training patients (RQ1: 39 %); ARI against the RQ1 labels 0.73–0.86 (run 8:
+  0.60–0.82, mostly fold 1, 0.60 → 0.74); 0.83–0.86 between seed reruns within a fold.
+- **Pooled out-of-fold AUC for later rapid progression** (base rate 25.7 %; last column: run 8):
+
+| Probability | Overall | Women | Men | Gap W − M [95 % CI] | Verdict | Rapid share in top 30 % | Fold mean ± sd | Run 8 overall |
+|---|---|---|---|---|---|---|---|---|
+| Subtype, baseline | 0.551 | 0.580 | 0.535 | +0.045 [−0.112, +0.195] | inconclusive | 29 % | 0.594 ± 0.067 | 0.551 |
+| Subtype, baseline + year 1 | 0.676 | 0.728 | 0.652 | +0.077 [−0.073, +0.211] | inconclusive | 42 % | 0.683 ± 0.064 | 0.679 |
+| Direct, baseline | 0.625 | 0.606 | 0.634 | −0.028 [−0.180, +0.127] | inconclusive | 39 % | 0.623 ± 0.044 | 0.625 |
+| Direct, baseline + year 1 | 0.759 | 0.825 | 0.727 | +0.097 [−0.047, +0.219] | inconclusive | 52 % | 0.774 ± 0.069 | 0.759 |
+
+- **Against run 8:** the direct probabilities are identical (they never use LTJMM or VaDER); fold 0 is identical;
+  folds 2–4 moved by at most 0.004. Every overall AUC is within 0.004 and every verdict is unchanged; the women's
+  year-1 subtype AUC moved most (0.744 → 0.728). Direct is higher than the subtype in 4 of 5 folds for both feature
+  sets (fold 1 the exception), as in run 8.
+- **Conclusion:** confirms run 8, so the RQ2 findings do not depend on the LTJMM length. Run 11 is the RQ2 result to
+  cite; run 8 is the robustness check. **Not yet re-scored** (paired subtype-vs-direct test, calibration):
+  `python -m src.pipelines.rq2_prognosis --rescore --out .../rq2_light` (seconds).
+
 ---
 
 ## Summary of what the runs established
@@ -176,8 +205,9 @@ Tested on made-up data. **First real run pending** — record it here as run 8.
 3. Light and full MCMC give the same answers (runs 3 vs 4).
 4. By sex: stability is equal in every run; prediction is lower for women in all eight model/feature/fit
    comparisons but inconclusive under the ±0.10 rule.
-5. RQ2 (run 8, `fast` LTJMM): in held-out patients the baseline subtype barely forecasts real decline (AUC 0.551);
-   predicting decline directly does better (0.625; 0.759 with year 1). By sex everything is inconclusive (about ±0.15).
+5. RQ2 (run 11, `light` LTJMM; run 8 with `fast` gives the same answers): in held-out patients the baseline subtype
+   barely forecasts real decline (AUC 0.551); predicting decline directly does better (0.625; 0.676 vs 0.759 with
+   year 1). By sex everything is inconclusive (about ±0.15).
 6. RQ4 (run 9): rule-based and VaDER subtypes agree only weakly but tilt toward men by the same amount (difference
    −0.008 [−0.132, +0.113]).
 
@@ -185,7 +215,8 @@ Tested on made-up data. **First real run pending** — record it here as run 8.
 
 Code for every item below now exists on branch `overnight-analyses` (synthetic tests only; see
 [`overnight_analyses.md`](overnight_analyses.md)). Run `bash scripts/run_remaining_analyses.sh` in a plain terminal
-and log the results here as runs 11 onward.
+and log the results here as runs 12 onward (run 11, the light RQ2 rerun, is done; the script now re-scores
+`rq2_light` as well as `rq2` and skips the light rerun).
 Status by research question: [`status_by_rq.md`](status_by_rq.md).
 
 ## Next (as of 11 Nov)
