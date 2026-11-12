@@ -7,7 +7,7 @@
 #     bash scripts/run_remaining_analyses.sh --long     # also the ON/OFF RQ1 rerun (~1.5 h) and the light RQ2 rerun (~3.5 h)
 #
 # Needs PPMI_DATA_DIR and PPMI_RESULTS_DIR (set in ~/.bash_profile) and the finished RQ1 full run in
-# "$PPMI_RESULTS_DIR"/rq1 (ltjmm.npz, subtypes.csv) and the RQ2 run in "$PPMI_RESULTS_DIR"/rq2.
+# "$PPMI_RESULTS_DIR"/rq1 (ltjmm.npz, subtypes.csv) and the RQ2 runs in "$PPMI_RESULTS_DIR"/rq2_light and /rq2.
 # Each step writes its own folder in "$PPMI_RESULTS_DIR" with summary.json (aggregate) and run.log; a failed
 # step is reported and the script goes on with the next one. The step list and the output folders are in
 # docs/overnight_analyses.md.
@@ -40,12 +40,15 @@ step() {
 }
 
 # --- seconds to minutes -------------------------------------------------------------------------------
-if [ -f "$R/rq2/oof_predictions.csv" ]; then
-    step "RQ2 re-score: paired subtype-vs-direct test, calibration" \
-        python -m src.pipelines.rq2_prognosis --rescore --out "$R/rq2"
-else
-    echo "No $R/rq2/oof_predictions.csv: skipping the RQ2 re-score"
-fi
+# RQ2: rq2_light (run 11, light LTJMM) is the main run; rq2 (run 8, fast LTJMM) is kept as a robustness check.
+for RUN in rq2_light rq2; do
+    if [ -f "$R/$RUN/oof_predictions.csv" ]; then
+        step "RQ2 re-score of $RUN: paired subtype-vs-direct test, calibration" \
+            python -m src.pipelines.rq2_prognosis --rescore --out "$R/$RUN"
+    else
+        echo "No $R/$RUN/oof_predictions.csv: skipping the RQ2 re-score of $RUN"
+    fi
+done
 step "RQ4 again, with the tie sensitivity and the Fereshtehnejad split" \
     python -m src.pipelines.rq4_rule_based --vader "$R/rq1/subtypes.csv" --out "$R/rq4"
 step "RQ3 assay check (one assay per marker; read it before trusting RQ3)" \
@@ -62,7 +65,11 @@ step "Table 1 by rule-based subtype x sex" \
     python -m src.pipelines.describe_subtypes --labels "$R/rq4/rule_subtypes.csv" --label-col rule_subtype \
         --out "$R/describe_rule_subtype"
 GMM_ARGS=(--rq1 "$R/rq1" --out "$R/baseline_gmm")
-[ -f "$R/rq2/oof_predictions.csv" ] && GMM_ARGS+=(--rq2-oof "$R/rq2/oof_predictions.csv")
+if [ -f "$R/rq2_light/oof_predictions.csv" ]; then
+    GMM_ARGS+=(--rq2-oof "$R/rq2_light/oof_predictions.csv")
+elif [ -f "$R/rq2/oof_predictions.csv" ]; then
+    GMM_ARGS+=(--rq2-oof "$R/rq2/oof_predictions.csv")
+fi
 step "GMM baseline (proposal baseline a)" python -m src.pipelines.baseline_gmm "${GMM_ARGS[@]}"
 step "Generative quality, plain VaDER" \
     python -m src.pipelines.generative_quality --rq1 "$R/rq1" --out "$R/generative_quality"
@@ -83,9 +90,13 @@ step "SexVaDER vs VaDER (4 variants)" \
 if [ "$LONG" = 1 ]; then
     step "RQ1 ON/OFF sensitivity (light LTJMM, ~1.5 h)" \
         python -m src.pipelines.rq1_reproduce --ltjmm light --keep-on-part3
-    step "RQ2 with the light LTJMM (~3.5 h with --parallel 2)" \
-        python -m src.pipelines.rq2_prognosis --ltjmm light --parallel 2 --rq1-subtypes "$R/rq1/subtypes.csv" \
-            --out "$R/rq2_light"
+    if [ -f "$R/rq2_light/summary.json" ]; then
+        echo "RQ2 with the light LTJMM already done ($R/rq2_light, run 11): skipping"
+    else
+        step "RQ2 with the light LTJMM (~5 h; one fold at a time was faster than --parallel 2)" \
+            python -m src.pipelines.rq2_prognosis --ltjmm light --rq1-subtypes "$R/rq1/subtypes.csv" \
+                --out "$R/rq2_light"
+    fi
 fi
 
 echo

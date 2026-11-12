@@ -33,7 +33,8 @@ python -m pytest                                   # about 6-7 minutes
 bash scripts/run_remaining_analyses.sh             # quick steps, about 1.5-2 h (SexVaDER is half of it)
 bash scripts/run_remaining_analyses.sh --long      # plus the ON/OFF RQ1 rerun and the light RQ2 rerun (~5 h)
 ```
-The script expects the RQ1 full run in `"$PPMI_RESULTS_DIR"/rq1` and the RQ2 run in `"$PPMI_RESULTS_DIR"/rq2`.
+The script expects the RQ1 full run in `"$PPMI_RESULTS_DIR"/rq1` and the RQ2 runs in `"$PPMI_RESULTS_DIR"/rq2_light`
+(run 11, the main one) and `"$PPMI_RESULTS_DIR"/rq2` (run 8); it re-scores both.
 Runs before 11 Nov wrote to `~/PPMI/results`: move those folders first if they are still there.
 
 ## The new analyses
