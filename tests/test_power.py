@@ -29,3 +29,14 @@ def test_extremes():
 
 def test_scaled_keeps_share():
     assert P.scaled((135, 48), 2) == (270, 96)
+
+
+def test_sim_power_extra_quick(tmp_path):
+    from src.pipelines import sim_power_extra as spe
+    parts = spe.main(["--quick", "--out", str(tmp_path)])
+    assert set(parts) == {"rq2_sex_gaps", "rq2_paired_delong", "rq3_interaction_mde", "rq3_saa_power"}
+    assert (tmp_path / "summary.md").exists()
+    mde = parts["rq3_interaction_mde"]
+    full = mde[(mde["coverage"] == 1.0) & (mde["alpha"] == "0.05")].iloc[0]
+    assert abs(full["mde_interaction_sd"] - 2.8016 * (1 / 48 + 1 / 87 + 1 / 110 + 1 / 157) ** 0.5) < 1e-3
+    assert full["mde_overall_effect_sd"] < full["mde_effect_in_women_sd"] < full["mde_interaction_sd"]
