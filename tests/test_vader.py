@@ -100,3 +100,30 @@ def test_random_search_fixed_and_zero_trials():
     assert all(t["hidden"] == 4 and t["latent_dim"] == 1 and "n_epochs_trained" in t for t in trials)
     if best is not None:
         assert best["hidden"] == 4 and best["latent_dim"] == 1
+
+
+def test_balance_sex_off_by_default_and_changes_sampling_when_on():
+    """balance_sex=False must leave training exactly as before; True draws a different (balanced) sample."""
+    import pytest
+    X, M, sex = small_data()
+    kw = dict(hidden=8, pretrain_epochs=2, epochs=4, seed=3, early_stopping=None)
+    base = vader.fit(X, M, **kw).loss_history
+    assert vader.fit(X, M, sex=sex, balance_sex=False, **kw).loss_history == base   # sex alone changes nothing
+    assert vader.fit(X, M, sex=sex, cond=True, **kw).loss_history == \
+        vader.fit(X, M, sex=sex, cond=True, balance_sex=False, **kw).loss_history
+    bal = vader.fit(X, M, sex=sex, balance_sex=True, **kw)
+    assert bal.loss_history != base and len(bal.loss_history) == 4
+    assert vader.fit(X, M, sex=sex, balance_sex=True, **kw).loss_history == bal.loss_history   # seeded
+    with pytest.raises(ValueError):
+        vader.fit(X, M, balance_sex=True, **kw)                       # needs sex
+    with pytest.raises(ValueError):
+        vader.fit(X, M, sex=np.zeros(len(X)), balance_sex=True, **kw)  # needs both sexes
+
+
+def test_balanced_sampling_draws_sexes_equally():
+    import torch
+    rng = np.random.default_rng(0)
+    sex = (rng.random(400) < 0.2).astype(int)            # 20 % women
+    w = np.where(sex == 1, 0.5 / sex.sum(), 0.5 / (sex == 0).sum())
+    idx = torch.multinomial(torch.tensor(w), 20000, replacement=True, generator=torch.Generator().manual_seed(0))
+    assert abs(sex[idx.numpy()].mean() - 0.5) < 0.02
