@@ -16,9 +16,15 @@ src/data/          PPMI loading, Hahnel et al. cohort rules, file/column config 
 src/ltjmm/         LTJMM disease-timescale alignment (Stan model from the ltjmm R package, run via CmdStanPy)
 src/model/         VaDER in PyTorch (vader.py), published PPMI hyperparameters and optional random search (tuning.py)
 src/eval/          label matching, consensus, prediction strength, stability, bootstrap + margin, baseline prediction, cross-fitting
-src/pipelines/     end-to-end scripts (rq1_reproduce.py)
+src/pipelines/     end-to-end scripts: rq1_reproduce, rq2_prognosis, rq3_biomarkers, rq4_rule_based, and the
+                   follow-up analyses (stability_bootstrap, baseline_gmm, describe_subtypes, generative_quality,
+                   sexvader, sim_detectable_gap, sim_power_extra)
+scripts/           setup_cmdstan.sh; run_remaining_analyses.sh (runs the follow-up analyses in order)
 tests/             pytest suite (no real data)
 ```
+**Follow-up analyses (12 Nov):** bootstrap stability, RQ2 paired tests and calibration, RQ3 one-assay-per-marker,
+RQ4 tie sensitivity, GMM baseline, ON/OFF sensitivity, Table 1 / treatment / LEDD, generative quality, SexVaDER and
+more power simulations. What each does and how to run them: [`docs/overnight_analyses.md`](docs/overnight_analyses.md).
 PPMI data and all results live **outside** the repo (see the data rule below).
 
 ## Setup
