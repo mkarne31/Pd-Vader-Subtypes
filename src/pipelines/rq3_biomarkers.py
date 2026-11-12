@@ -11,8 +11,9 @@ Subtype labels:
   rule   $PPMI_RESULTS_DIR/rq4/rule_subtypes.csv: diffuse malignant (1) vs the rest (0)
   auto   (default) vader if that file exists, else rule
 
-For each baseline biomarker (CSF Abeta42, p-tau, total tau, NfL; serum NfL; SAA status), one model
-with a subtype x sex interaction, adjusted for age and disease duration at baseline:
+For each baseline biomarker (CSF Abeta42, p-tau, total tau, NfL; serum and plasma NfL; CSF SAA status; and,
+as an exploratory family, plasma GFAP and p-tau217), one model with a subtype x sex interaction, adjusted
+for age and disease duration at baseline:
 
     value ~ severe + female + severe:female + age + duration      (linear; log scale for skewed markers)
     SAA positive ~ the same                                        (logistic)
@@ -20,7 +21,15 @@ with a subtype x sex interaction, adjusted for age and disease duration at basel
 Reported: the severe-vs-other difference in men, in women, and the interaction (does the
 difference differ between women and men), each with a 95% interval; plus a model without the
 interaction for the overall subtype difference. p-values are FDR-corrected (Benjamini-Hochberg)
-across biomarkers, separately for the overall effect and the interaction.
+across biomarkers, separately for the overall effect and the interaction, and separately for the primary
+(proposal) markers and the exploratory ones.
+
+One assay per marker. PPMI has several panels for the same analyte (e.g. CSF p-tau from two projects, NfL in
+serum and in plasma). Rows that match a marker are grouped by sample type, assay name, PROJECTID and UNITS; the
+group with the most cohort patients at baseline is used and the others are listed in summary.json
+("other_matching_assays"). Pin a different one with "project" / "testname" in BIOMARKERS. SAA uses CSF samples
+only, one SAAMethod / PROJECTID group chosen the same way. Samples whose lab QC flag is listed in
+BIO_QC_EXCLUDE are dropped (empty by default: fill it in after --list-tests shows the flag values).
 
 --list-tests prints the sample types and assay names in the biospecimen file and the SAA columns,
 with patient counts only, so the names in ppmi_config.py (BIOMARKERS, SAA_*) can be checked.
@@ -54,49 +63,120 @@ def parse_value(v):
     return float(m.group(2)), bool(m.group(1))
 
 
+def fullmatch(values, pattern):
+    """Case-insensitive full match of each cell (spaces at the ends stripped) against `pattern`."""
+    return pd.Series(values).astype("string").fillna("").str.strip().str.fullmatch(pattern, case=False).fillna(False)
+
+
+def marker_rows(b, spec):
+    """Rows of the biospecimen table that belong to one BIOMARKERS entry (before choosing one assay)."""
+    sel = fullmatch(b[C.BIO_TYPE_COL], spec["type"]) & fullmatch(b[C.BIO_TEST_COL], spec["test"])
+    if spec.get("testname"):
+        sel &= b[C.BIO_TEST_COL].astype("string").str.strip() == spec["testname"]
+    if spec.get("project") is not None and "PROJECTID" in b.columns:
+        project = b["PROJECTID"].astype("string").str.strip().str.replace(r"\.0$", "", regex=True)
+        sel &= project == str(spec["project"]).strip()
+    return sel.to_numpy()
+
+
+def assay_columns(df, extra=C.BIO_GROUP_COLS, base=(C.BIO_TYPE_COL, C.BIO_TEST_COL)):
+    return [c for c in base if c in df.columns] + [c for c in extra if c in df.columns]
+
+
+def choose_assay(rows, keys):
+    """Split `rows` by assay (the `keys` columns) and keep the assay with the most patients (ties: first in sorted
+    order). Returns (rows of the chosen assay, {"chosen": {...}, "alternatives": [...]})."""
+    if not keys or rows.empty:
+        return rows, {"chosen": None, "alternatives": []}
+    g = rows.assign(**{k: rows[k].astype("string").fillna("") for k in keys})
+    counts = g.groupby(keys)[C.ID].nunique().reset_index(name="n").sort_values(
+        ["n"] + keys, ascending=[False] + [True] * len(keys), kind="stable")
+    top = counts.iloc[0]
+    keep = np.ones(len(g), dtype=bool)
+    for k in keys:
+        keep &= (g[k] == top[k]).to_numpy()
+    alts = [{**{k: str(r[k]) for k in keys}, "n_patients": _count(r["n"])} for _, r in counts.iloc[1:].iterrows()]
+    return rows[keep], {"chosen": {**{k: str(top[k]) for k in keys}, "n_patients": int(top["n"])},
+                        "alternatives": alts}
+
+
+def qc_failed_samples(b):
+    """Sample keys (patient, event, sample type[, project]) whose lab QC flag is in BIO_QC_EXCLUDE."""
+    keys = [C.ID, C.BIO_EVENT_COL, C.BIO_TYPE_COL] + (["PROJECTID"] if "PROJECTID" in b.columns else [])
+    if not C.BIO_QC_EXCLUDE:
+        return keys, set()
+    qc = b[fullmatch(b[C.BIO_TEST_COL], C.BIO_QC_TEST).to_numpy()]
+    bad_values = {str(x).strip().lower() for x in C.BIO_QC_EXCLUDE}
+    bad = qc[qc[C.BIO_VALUE_COL].astype("string").str.strip().str.lower().isin(bad_values).fillna(False)]
+    return keys, set(map(tuple, bad[keys].astype("string").fillna("").to_numpy().tolist()))
+
+
 def baseline_biomarkers(bio, subjects):
-    """Baseline (BL, else screening) value per patient for each configured biomarker. Several
-    rows for the same patient (repeat runs) are averaged. Returns (values DataFrame, info dict)."""
+    """Baseline (BL, else screening) value per patient for each configured biomarker, from ONE assay per marker
+    (choose_assay); repeat measurements of the same patient and event are averaged. Returns (values, info)."""
     need = [C.ID, C.BIO_EVENT_COL, C.BIO_TYPE_COL, C.BIO_TEST_COL, C.BIO_VALUE_COL]
     missing = [c for c in need if c not in bio.columns]
     if missing:
         raise SystemExit(f"Biospecimen file is missing columns {missing}; run with --list-tests and fix "
                          "BIO_* in src/data/ppmi_config.py")
-    b = bio[need].copy()
+    b = bio[need + [c for c in C.BIO_GROUP_COLS if c in bio.columns]].copy()
+    sample_keys, failed = qc_failed_samples(b)
     parsed = b[C.BIO_VALUE_COL].map(parse_value)
     b["value"] = [x for x, _ in parsed]
     b["censored"] = [c for _, c in parsed]
-    typ = b[C.BIO_TYPE_COL].astype("string").fillna("")
-    test = b[C.BIO_TEST_COL].astype("string").fillna("")
+    at_bl = b[C.ID].isin(subjects) & b[C.BIO_EVENT_COL].isin(["BL", C.SCREENING_EVENT]) & b["value"].notna()
+    if failed:
+        key = pd.Series(list(map(tuple, b[sample_keys].astype("string").fillna("").to_numpy().tolist())),
+                        index=b.index)
+        qc_bad = key.isin(failed)
+    else:
+        qc_bad = pd.Series(False, index=b.index)
     out = pd.DataFrame(index=pd.Index(subjects, name=C.ID))
     info = {}
     for name, spec in C.BIOMARKERS.items():
-        sel = typ.str.contains(spec["type"], case=False, regex=True) & \
-              test.str.contains(spec["test"], case=False, regex=True)
-        d = b[sel & b["value"].notna() & b[C.ID].isin(subjects)]
-        bl = d[d[C.BIO_EVENT_COL] == "BL"].groupby(C.ID)["value"].mean()
-        sc = d[d[C.BIO_EVENT_COL] == C.SCREENING_EVENT].groupby(C.ID)["value"].mean()
+        sel = marker_rows(b, spec) & at_bl.to_numpy()
+        n_qc = int(b.loc[sel & qc_bad.to_numpy(), C.ID].nunique())
+        rows, choice = choose_assay(b[sel & ~qc_bad.to_numpy()], assay_columns(b))
+        bl = rows[rows[C.BIO_EVENT_COL] == "BL"].groupby(C.ID)["value"].mean()
+        sc = rows[rows[C.BIO_EVENT_COL] == C.SCREENING_EVENT].groupby(C.ID)["value"].mean()
         out[name] = bl.reindex(subjects).fillna(sc.reindex(subjects)).to_numpy()
-        used = d[d[C.BIO_EVENT_COL].isin(["BL", C.SCREENING_EVENT])]
-        info[name] = {"assay_names": sorted(test[sel].dropna().unique().tolist())[:10],
-                      "n_patients": int(out[name].notna().sum()),
-                      "n_censored_rows": int(used["censored"].sum())}
+        used = out[name].notna()
+        info[name] = {"assay": choice["chosen"], "other_matching_assays": choice["alternatives"],
+                      "n_patients": int(used.sum()),
+                      "n_censored_rows": int(rows["censored"].sum()),
+                      "n_patients_dropped_by_qc": n_qc,
+                      "family": spec.get("family", "primary")}
     return out, info
 
 
 def baseline_saa(saa, subjects):
+    """Baseline SAA status (1 positive, 0 negative, NaN otherwise) from CSF samples of ONE assay group (the
+    SAA_GROUP_COLS group with most cohort patients). Several rows of a patient: positive if any is positive.
+    Returns (values, info)."""
     need = [C.ID, C.SAA_EVENT_COL, C.SAA_STATUS_COL]
     missing = [c for c in need if c not in saa.columns]
     if missing:
         raise SystemExit(f"SAA file is missing columns {missing}; run with --list-tests and fix SAA_* in "
                          "src/data/ppmi_config.py")
-    s = saa[need].copy()
+    s = saa.copy()
+    n_other_type = 0
+    if C.SAA_TYPE_COL in s.columns:
+        csf = fullmatch(s[C.SAA_TYPE_COL], C.SAA_TYPE).to_numpy()
+        n_other_type = int(s.loc[~csf & s[C.ID].isin(subjects), C.ID].nunique())
+        s = s[csf]
     status = s[C.SAA_STATUS_COL].astype("string").str.strip().str.lower()
     s["pos"] = np.where(status.isin(C.SAA_POSITIVE), 1.0, np.where(status.isin(C.SAA_NEGATIVE), 0.0, np.nan))
-    s = s.dropna(subset=["pos"])
-    bl = s[s[C.SAA_EVENT_COL] == "BL"].groupby(C.ID)["pos"].max()
-    sc = s[s[C.SAA_EVENT_COL] == C.SCREENING_EVENT].groupby(C.ID)["pos"].max()
-    return bl.reindex(subjects).fillna(sc.reindex(subjects)).to_numpy()
+    s = s[s["pos"].notna() & s[C.ID].isin(subjects) & s[C.SAA_EVENT_COL].isin(["BL", C.SCREENING_EVENT])]
+    s, choice = choose_assay(s, assay_columns(s, C.SAA_GROUP_COLS, base=()))
+    bl = s[s[C.SAA_EVENT_COL] == "BL"].groupby(C.ID)["pos"]
+    sc = s[s[C.SAA_EVENT_COL] == C.SCREENING_EVENT].groupby(C.ID)["pos"]
+    values = bl.max().reindex(subjects).fillna(sc.max().reindex(subjects)).to_numpy()
+    n_conflict = int((bl.nunique() > 1).sum())
+    return values, {"assay": choice["chosen"], "other_matching_assays": choice["alternatives"],
+                    "n_patients": int((~np.isnan(values)).sum()),
+                    "n_patients_with_conflicting_baseline_rows": _count(n_conflict),
+                    "n_cohort_patients_with_non_csf_saa_rows_ignored": _count(n_other_type),
+                    "family": "primary"}
 
 
 def covariates(patients, visits, subjects):
@@ -202,9 +282,8 @@ def run(data_folder, labels_source, labels_path, log=print):
     else:
         log("   Current Biospecimen Analysis Results not found: skipping CSF / serum markers")
     if found["saa"] is not None:
-        values["saa_positive"] = baseline_saa(ppmi.read_table(found["saa"]), subjects)
+        values["saa_positive"], info["saa_positive"] = baseline_saa(ppmi.read_table(found["saa"]), subjects)
         specs["saa_positive"] = (True, False)
-        info["saa_positive"] = {"n_patients": int(values["saa_positive"].notna().sum())}
     else:
         log("   SAA Biospecimen Analysis Results not found: skipping SAA")
     if not specs:
@@ -215,11 +294,14 @@ def run(data_folder, labels_source, labels_path, log=print):
     for name, (binary, log_scale) in specs.items():
         results[name] = analyse(values[name].to_numpy(float), severe, female, age, dur, binary, log_scale)
         results[name]["source"] = info.get(name, {})
-    for key in ("overall", "interaction"):
-        names = [n for n in results if key in results[n]]
-        q = reg.bh_fdr([results[n][key]["p"] for n in names])
-        for n, qq in zip(names, q):
-            results[n][key]["p_fdr"] = float(qq)
+    for n in results:
+        results[n]["family"] = info.get(n, {}).get("family", "primary")
+    for key in ("overall", "interaction"):              # BH-FDR within each family (primary / exploratory)
+        for fam in sorted({r["family"] for r in results.values()}):
+            names = [n for n in results if key in results[n] and results[n]["family"] == fam]
+            q = reg.bh_fdr([results[n][key]["p"] for n in names])
+            for n, qq in zip(names, q):
+                results[n][key]["p_fdr"] = float(qq)
 
     summary = {"labels": {"source": labels_source, "file": Path(labels_path).name, "meaning": lab_desc,
                           "n_with_label": int((~np.isnan(severe)).sum())},
@@ -233,7 +315,10 @@ def run(data_folder, labels_source, labels_path, log=print):
 def results_table(summary):
     rows = []
     for name, r in summary["biomarkers"].items():
-        row = {"biomarker": name, "n": r["n"], "note": r.get("skipped", "")}
+        assay = r.get("source", {}).get("assay") or {}
+        row = {"biomarker": name, "family": r.get("family", ""), "n": r["n"],
+               "assay": " / ".join(str(v) for k, v in assay.items() if k != "n_patients"),
+               "note": r.get("skipped", "")}
         for k in ("overall", "in_men", "in_women", "interaction"):
             if k in r:
                 e = r[k]
@@ -248,7 +333,7 @@ def results_table(summary):
 
 # --list-tests: assay names worth checking for RQ3 (matched against TESTNAME, case-insensitive). Lipids,
 # SNPs, urine BMP and the like are left out of the listing.
-CANDIDATE_TESTS = r"beta|tau|nfl|neurofilament|gfap|qc"
+CANDIDATE_TESTS = r"beta|tau|nfl|neurofilament|gfap|qc"     # (search, not full match: a wide net)
 BIO_EXTRA_KEYS = ("PROJECTID", "UNITS")                 # shown when the file has them
 SAA_KEYS = ("TYPE", "SAAMethod", "SAA_Type", "PROJECTID")
 
@@ -262,9 +347,11 @@ def _at_baseline(df, event_col, subjects):
 
 
 def _matched_by(sample_type, test):
-    """Which BIOMARKERS entries pick up this (sample type, assay name) with the current config."""
+    """Which BIOMARKERS entries pick up this (sample type, assay name) with the current config (before the
+    one-assay-per-marker choice and before a "project"/"testname" pin)."""
     names = [n for n, s in C.BIOMARKERS.items()
-             if re.search(s["type"], str(sample_type), re.I) and re.search(s["test"], str(test), re.I)]
+             if re.fullmatch(s["type"], str(sample_type).strip(), re.I)
+             and re.fullmatch(s["test"], str(test).strip(), re.I)]
     return ", ".join(names) or "-"
 
 

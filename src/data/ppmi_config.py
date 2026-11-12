@@ -149,16 +149,39 @@ BIO_EVENT_COL = "CLINICAL_EVENT"      # BL, SC, V04, ... (biospecimen tables use
 BIO_TYPE_COL = "TYPE"                 # e.g. "Cerebrospinal Fluid", "Serum", "Plasma"                 VERIFY
 BIO_TEST_COL = "TESTNAME"             # assay name                                                    VERIFY
 BIO_VALUE_COL = "TESTVALUE"           # number, sometimes "<x" or ">x" (below / above the assay range) VERIFY
-# Each continuous biomarker: regular expressions (case-insensitive) for the sample type and the assay
-# name, and whether to analyse it on the log scale (skewed markers).                               VERIFY
+# Each continuous biomarker: regular expressions (case-insensitive, matched against the WHOLE cell after
+# stripping spaces at the ends) for the sample type and the assay name, the log scale for skewed markers, and
+# the FDR family ("primary" = the proposal's markers; "exploratory" = extra markers, corrected separately).
+# ONE ASSAY PER MARKER: rows matching a marker are grouped by sample type, assay name, PROJECTID and UNITS
+# (when the file has them). If more than one group matches, the run uses the group with the most cohort
+# patients at baseline and reports the others; set "project" (a PROJECTID) and/or "testname" (the exact
+# TESTNAME) to pin one yourself after `--list-tests`. The 11 Nov assay check found, e.g., CSF ABeta42 /
+# pTau181 in a 1,914-participant panel and CSF pTau / tTau in a 1,302-participant one; plasma and serum NfL
+# are separate assays and are kept apart here.                                                       VERIFY
 BIOMARKERS = {
-    "csf_abeta42": {"type": r"cerebrospinal|csf", "test": r"a?beta.{0,3}1.?42|^abeta", "log": False},
-    "csf_ptau":    {"type": r"cerebrospinal|csf", "test": r"p.?tau", "log": True},
-    "csf_ttau":    {"type": r"cerebrospinal|csf", "test": r"^t.?tau|^total.?tau", "log": True},
-    "csf_nfl":     {"type": r"cerebrospinal|csf", "test": r"\bnfl\b|neurofilament", "log": True},
-    "serum_nfl":   {"type": r"serum|plasma", "test": r"\bnfl\b|neurofilament", "log": True},
+    "csf_abeta42":    {"type": r"cerebrospinal fluid|csf", "test": r"a\s*-?beta\s*-?(1\s*-\s*)?42",
+                       "log": False, "family": "primary"},
+    "csf_ptau":       {"type": r"cerebrospinal fluid|csf", "test": r"p\s*-?tau(\s*-?181p?)?",
+                       "log": True, "family": "primary"},
+    "csf_ttau":       {"type": r"cerebrospinal fluid|csf", "test": r"t\s*-?tau|total\s*tau",
+                       "log": True, "family": "primary"},
+    "csf_nfl":        {"type": r"cerebrospinal fluid|csf", "test": r"nfl|neurofilament( light)?",
+                       "log": True, "family": "primary"},
+    "serum_nfl":      {"type": r"serum", "test": r"nfl|neurofilament( light)?", "log": True, "family": "primary"},
+    "plasma_nfl":     {"type": r"plasma", "test": r"nfl|neurofilament( light)?", "log": True, "family": "primary"},
+    "plasma_gfap":    {"type": r"plasma", "test": r"gfap", "log": True, "family": "exploratory"},
+    "plasma_ptau217": {"type": r"plasma", "test": r"p\s*-?tau\s*-?217p?", "log": True, "family": "exploratory"},
 }
+BIO_GROUP_COLS = ("PROJECTID", "UNITS")   # extra columns that define "one assay", used when present
+# Lab QC: rows whose TESTNAME matches BIO_QC_TEST carry a flag for the sample (same patient, event, sample
+# type and project). Samples whose flag value (lower case) is in BIO_QC_EXCLUDE are dropped. Empty = not
+# applied: `--list-tests` prints the flag values found; fill this in once you know which mean "failed". VERIFY
+BIO_QC_TEST = r"lab_?qc_?flag|qc_?flag"
+BIO_QC_EXCLUDE = []
 SAA_EVENT_COL = "CLINICAL_EVENT"      # VERIFY
 SAA_STATUS_COL = "SAA_Status"         # VERIFY
 SAA_POSITIVE = ["positive"]           # lower-case values counted as positive                         VERIFY
 SAA_NEGATIVE = ["negative"]           # anything else (e.g. inconclusive) is treated as missing        VERIFY
+SAA_TYPE_COL = "TYPE"                 # sample type column of the SAA file (used when present)
+SAA_TYPE = r"cerebrospinal fluid|csf" # RQ3 uses CSF SAA only (Siderowf et al. 2023)
+SAA_GROUP_COLS = ("SAAMethod", "PROJECTID")   # one SAA assay: the largest group, as for BIOMARKERS
