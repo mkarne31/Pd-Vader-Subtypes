@@ -103,3 +103,51 @@ def test_constant_covariates_are_dropped():
     age = np.full(n, 60.9166666) + 1e-14 * rng.normal(size=n)     # float noise only
     res = rq3.analyse(y, s, f, age, np.full(n, 0.4), binary=True, log_scale=False)
     assert "skipped" not in res and res["covariates_used"] == 0
+
+
+def test_list_tests_shows_cohort_assays_by_project(tmp_path):
+    """--list-tests: cohort baseline counts only, candidate assays with project / units / censored counts,
+    small cells hidden, lipids and SNPs left out, no measured values printed, SAA by sample type."""
+    from src.data import ppmi
+    data = tmp_path / "data"
+    data.mkdir()
+    _download(data, n=40, seed=6)
+    cohort = list(ppmi.load(data)["patients"].index)
+    rows = []
+    for i, p in enumerate(cohort):
+        base = {"PATNO": p, "CLINICAL_EVENT": "BL"}
+        rows += [{**base, "TYPE": "Cerebrospinal Fluid", "TESTNAME": "ABeta42", "TESTVALUE": "812.3",
+                  "UNITS": "pg/mL", "PROJECTID": 177},
+                 {**base, "TYPE": "Cerebrospinal Fluid", "TESTNAME": "ABeta40", "TESTVALUE": "9123.4",
+                  "UNITS": "pg/mL", "PROJECTID": 177},
+                 {**base, "TYPE": "Plasma", "TESTNAME": "NFL", "TESTVALUE": "<5" if i < 6 else "11.5",
+                  "UNITS": "pg/mL", "PROJECTID": 200},
+                 {**base, "TYPE": "Serum", "TESTNAME": "PlsEtn 18:0/22:6", "TESTVALUE": "1.0",
+                  "UNITS": "uM", "PROJECTID": 300},
+                 {**base, "TYPE": "DNA", "TESTNAME": "rs823118", "TESTVALUE": "1", "UNITS": "", "PROJECTID": 400},
+                 {**base, "TYPE": "Cerebrospinal Fluid", "TESTNAME": "LAB_QC_FLAG", "TESTVALUE": "PASS",
+                  "UNITS": "", "PROJECTID": 177}]
+        if i < 3:                                       # only 3 patients: must be hidden
+            rows.append({**base, "TYPE": "Cerebrospinal Fluid", "TESTNAME": "pTau", "TESTVALUE": "20.1",
+                         "UNITS": "pg/mL", "PROJECTID": 125})
+    rows.append({"PATNO": 99999, "CLINICAL_EVENT": "BL", "TYPE": "Cerebrospinal Fluid",   # not in the cohort
+                 "TESTNAME": "tTau", "TESTVALUE": "200", "UNITS": "pg/mL", "PROJECTID": 125})
+    pd.DataFrame(rows).to_csv(data / "Current_Biospecimen_Analysis_Results_11Nov2026.csv", index=False)
+    pd.DataFrame([{"PATNO": p, "CLINICAL_EVENT": "BL", "TYPE": "Cerebrospinal Fluid", "SAAMethod": "RT-QuIC",
+                   "SAA_Type": "Type 1", "PROJECTID": 500, "SAA_Status": "Positive"} for p in cohort]).to_csv(
+        data / "SAA_Biospecimen_Analysis_Results_11Nov2026.csv", index=False)
+
+    lines = []
+    rq3.list_tests(data, log=lines.append)
+    text = "\n".join(lines)
+    n = len(cohort)
+    line = next(l for l in lines if "| ABeta40 |" in l)
+    assert line.strip().startswith("Cerebrospinal Fluid | ABeta40 | 177 | pg/mL") and f"| {n} | 0 |" in line
+    assert line.endswith(rq3._matched_by("Cerebrospinal Fluid", "ABeta40"))
+    assert any("| NFL |" in l and f"| {n} | 6 |" in l for l in lines)       # 6 censored values counted
+    assert any("| pTau |" in l and "| <5 |" in l for l in lines)            # small cell hidden
+    assert "tTau" not in text                                              # only cohort patients
+    assert "PlsEtn" not in text and "rs823118" not in text                 # not candidate assays
+    assert f"LAB_QC_FLAG = PASS: {n} patients" in text
+    assert f"Cerebrospinal Fluid | RT-QuIC | Type 1 | 500 | Positive | {n}" in text
+    assert "812.3" not in text and "9123.4" not in text                    # no measured values

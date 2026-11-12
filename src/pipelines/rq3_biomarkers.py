@@ -246,23 +246,71 @@ def results_table(summary):
     return pd.DataFrame(rows)
 
 
-def list_tests(data_folder):
+# --list-tests: assay names worth checking for RQ3 (matched against TESTNAME, case-insensitive). Lipids,
+# SNPs, urine BMP and the like are left out of the listing.
+CANDIDATE_TESTS = r"beta|tau|nfl|neurofilament|gfap|qc"
+BIO_EXTRA_KEYS = ("PROJECTID", "UNITS")                 # shown when the file has them
+SAA_KEYS = ("TYPE", "SAAMethod", "SAA_Type", "PROJECTID")
+
+
+def _count(k):
+    return f"<{MIN_CELL}" if 0 < k < MIN_CELL else int(k)
+
+
+def _at_baseline(df, event_col, subjects):
+    return df[df[C.ID].isin(subjects) & df[event_col].isin(["BL", C.SCREENING_EVENT])]
+
+
+def _matched_by(sample_type, test):
+    """Which BIOMARKERS entries pick up this (sample type, assay name) with the current config."""
+    names = [n for n, s in C.BIOMARKERS.items()
+             if re.search(s["type"], str(sample_type), re.I) and re.search(s["test"], str(test), re.I)]
+    return ", ".join(names) or "-"
+
+
+def list_tests(data_folder, log=print):
+    """Check the RQ3 config against the download. Counts are patients of the cohort with a baseline
+    (BL or screening) row, cells under MIN_CELL hidden; no values are printed except the categories of
+    QC-flag rows. For the biospecimen file: each candidate assay by sample type, name, project and units,
+    with the number of patients whose value is censored ('<x' / '>x') and the BIOMARKERS entry that would
+    use it. For the SAA file: status by sample type, method, SAA type and project."""
     found = ppmi.find_tables(data_folder, C.BIO_TABLES)
+    subjects = ppmi.load(data_folder)["patients"].index
+    log(f"Patients counted: the {len(subjects)}-patient cohort, baseline rows only "
+        f"(BL, or {C.SCREENING_EVENT}); counts below {MIN_CELL} shown as <{MIN_CELL}.")
     for key, path in found.items():
-        print(f"\n{key}: {path.name if path else 'NOT FOUND (pattern ' + C.BIO_TABLES[key] + ')'}")
+        log(f"\n{key}: {path.name if path else 'NOT FOUND (pattern ' + C.BIO_TABLES[key] + ')'}")
         if path is None:
             continue
         df = ppmi.read_table(path)
-        print("  columns:", ", ".join(map(str, df.columns)))
-        if key == "biospecimen" and {C.BIO_TYPE_COL, C.BIO_TEST_COL} <= set(df.columns):
-            g = df.groupby([C.BIO_TYPE_COL, C.BIO_TEST_COL])[C.ID].nunique().sort_values(ascending=False)
-            print(f"  {C.BIO_TYPE_COL} / {C.BIO_TEST_COL} (patients; first 60):")
-            for (t, n), k in g.head(60).items():
-                print(f"    {str(t)[:30]:30s} {str(n)[:45]:45s} {k}")
-        if key == "saa" and C.SAA_STATUS_COL in df.columns:
-            print(f"  {C.SAA_STATUS_COL} values (patients):")
-            for v, k in df.groupby(C.SAA_STATUS_COL)[C.ID].nunique().items():
-                print(f"    {v}: {k}")
+        log("  columns: " + ", ".join(map(str, df.columns)))
+        if key == "biospecimen":
+            need = [C.ID, C.BIO_EVENT_COL, C.BIO_TYPE_COL, C.BIO_TEST_COL, C.BIO_VALUE_COL]
+            if any(c not in df.columns for c in need):
+                log(f"  missing some of {need}: fix BIO_* in src/data/ppmi_config.py")
+                continue
+            b = _at_baseline(df, C.BIO_EVENT_COL, subjects)
+            b = b[b[C.BIO_TEST_COL].astype(str).str.contains(CANDIDATE_TESTS, case=False, regex=True)].copy()
+            b["_censored"] = [c for _, c in b[C.BIO_VALUE_COL].map(parse_value)]
+            keys = [C.BIO_TYPE_COL, C.BIO_TEST_COL] + [c for c in BIO_EXTRA_KEYS if c in b.columns]
+            log("  candidate assays: " + " | ".join(keys) + " | patients | censored | used by")
+            for idx, grp in b.groupby(keys, dropna=False):
+                n = grp[C.ID].nunique()
+                n_cens = grp.loc[grp["_censored"], C.ID].nunique()
+                log("    " + " | ".join(map(str, idx)) + f" | {_count(n)} | {_count(n_cens)} | "
+                    + _matched_by(idx[0], idx[1]))
+            qc = b[b[C.BIO_TEST_COL].astype(str).str.contains("qc", case=False)]
+            for (test, value), grp in qc.groupby([C.BIO_TEST_COL, C.BIO_VALUE_COL], dropna=False):
+                log(f"  {test} = {value}: {_count(grp[C.ID].nunique())} patients")
+        if key == "saa":
+            if any(c not in df.columns for c in (C.ID, C.SAA_EVENT_COL, C.SAA_STATUS_COL)):
+                log("  missing some SAA columns: fix SAA_* in src/data/ppmi_config.py")
+                continue
+            s = _at_baseline(df, C.SAA_EVENT_COL, subjects)
+            keys = [c for c in SAA_KEYS if c in s.columns] + [C.SAA_STATUS_COL]
+            log("  " + " | ".join(keys) + " | patients")
+            for idx, grp in s.groupby(keys, dropna=False):
+                log("    " + " | ".join(map(str, idx)) + f" | {_count(grp[C.ID].nunique())}")
 
 
 def _jsonable(o):
