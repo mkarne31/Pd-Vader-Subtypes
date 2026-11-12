@@ -4,6 +4,7 @@ Sex-aware deep generative subtyping of Parkinson's disease progression using PPM
 CMU Generative AI for Biomedicine, Fall 2026.
 
 **New to the project? Start with [`docs/handoff.md`](docs/handoff.md).**
+**Where each research question stands (12 Nov): [`docs/status_by_rq.md`](docs/status_by_rq.md).**
 
 ## Question
 Are VaDER progression subtypes of Parkinson's disease equally reliable for men and women, does a sex-conditioned VaDER help, and do subtypes differ in molecular biomarkers?

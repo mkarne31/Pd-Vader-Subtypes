@@ -186,6 +186,7 @@ Tested on made-up data. **First real run pending** — record it here as run 8.
 Code for every item below now exists on branch `overnight-analyses` (synthetic tests only; see
 [`overnight_analyses.md`](overnight_analyses.md)). Run `bash scripts/run_remaining_analyses.sh` in a plain terminal
 and log the results here as runs 11 onward.
+Status by research question: [`status_by_rq.md`](status_by_rq.md).
 
 ## Next (as of 11 Nov)
 
