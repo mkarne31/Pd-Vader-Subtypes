@@ -214,3 +214,15 @@ def test_matched_by_uses_full_names():
     assert rq3._matched_by("Plasma", "NFL") == "plasma_nfl" and rq3._matched_by("Serum", "NfL") == "serum_nfl"
     assert rq3._matched_by("Plasma", "Ptau217p") == "plasma_ptau217"
     assert rq3._matched_by("Cerebrospinal Fluid", "eMTBR-TAU243") == "-"
+
+
+def test_project_pin_with_blank_project_ids(monkeypatch):
+    """Review fix: pinning a project must not crash when some PROJECTID cells are empty."""
+    bio = pd.DataFrame({"PATNO": [1, 2, 3, 4, 5, 6], "CLINICAL_EVENT": ["BL"] * 6,
+                        "TYPE": ["Cerebrospinal Fluid"] * 6, "TESTNAME": ["pTau"] * 6,
+                        "TESTVALUE": ["10", "11", "12", "13", "14", "15"],
+                        "PROJECTID": [177, None, 177, None, 177, 125]})
+    monkeypatch.setattr(C, "BIOMARKERS", {"csf_ptau": {**C.BIOMARKERS["csf_ptau"], "project": 177}})
+    vals, info = rq3.baseline_biomarkers(bio, [1, 2, 3, 4, 5, 6])
+    assert vals["csf_ptau"].notna().tolist() == [True, False, True, False, True, False]
+    assert info["csf_ptau"]["assay"]["PROJECTID"] == "177"

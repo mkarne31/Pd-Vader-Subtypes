@@ -72,11 +72,11 @@ def marker_rows(b, spec):
     """Rows of the biospecimen table that belong to one BIOMARKERS entry (before choosing one assay)."""
     sel = fullmatch(b[C.BIO_TYPE_COL], spec["type"]) & fullmatch(b[C.BIO_TEST_COL], spec["test"])
     if spec.get("testname"):
-        sel &= b[C.BIO_TEST_COL].astype("string").str.strip() == spec["testname"]
+        sel &= (b[C.BIO_TEST_COL].astype("string").str.strip() == spec["testname"]).fillna(False)
     if spec.get("project") is not None and "PROJECTID" in b.columns:
         project = b["PROJECTID"].astype("string").str.strip().str.replace(r"\.0$", "", regex=True)
-        sel &= project == str(spec["project"]).strip()
-    return sel.to_numpy()
+        sel &= (project == str(spec["project"]).strip()).fillna(False)     # blank PROJECTID: not this project
+    return sel.to_numpy(dtype=bool)
 
 
 def assay_columns(df, extra=C.BIO_GROUP_COLS, base=(C.BIO_TYPE_COL, C.BIO_TEST_COL)):
@@ -88,7 +88,10 @@ def choose_assay(rows, keys):
     order). Returns (rows of the chosen assay, {"chosen": {...}, "alternatives": [...]})."""
     if not keys or rows.empty:
         return rows, {"chosen": None, "alternatives": []}
-    g = rows.assign(**{k: rows[k].astype("string").fillna("") for k in keys})
+    def as_key(col):           # PROJECTID read as float when some cells are blank: "177.0" -> "177"
+        v = rows[col].astype("string").fillna("")
+        return v.str.replace(r"\.0$", "", regex=True) if col == "PROJECTID" else v
+    g = rows.assign(**{k: as_key(k) for k in keys})
     counts = g.groupby(keys)[C.ID].nunique().reset_index(name="n").sort_values(
         ["n"] + keys, ascending=[False] + [True] * len(keys), kind="stable")
     top = counts.iloc[0]

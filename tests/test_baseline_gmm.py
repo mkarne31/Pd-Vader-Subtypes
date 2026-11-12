@@ -69,10 +69,36 @@ def test_folds_are_the_rq2_folds():
     mod.SeverityGMM = Spy
     try:
         F = np.random.default_rng(0).normal(size=(100, len(bg.FEATURES)))
-        rapid = (np.arange(100) % 4 == 0).astype(float)
-        _, fold_of = bg.crossfit({"baseline": F}, ids, female, rapid, np.ones(100, bool), 2, 5, 1,
-                                 inner_repeats=2, log=lambda *x: None)
+        change = np.random.default_rng(1).normal(size=100)
+        _, fold_of = bg.crossfit({"baseline": F}, ids, female, change, 2, 5, 1, inner_repeats=2, log=lambda *x: None)
     finally:
         mod.SeverityGMM = orig
     for f, (_, te) in enumerate(a):
         assert (fold_of[te] == f).all()
+
+
+def test_empty_feature_column_does_not_break_the_signs():
+    """Review fix: a predictor with no values at all (e.g. never recorded at V04) must not crash the severity score."""
+    rng = np.random.default_rng(0)
+    F = rng.normal(size=(60, 2 * len(bg.FEATURES)))
+    F[:, 3] = np.nan
+    m = bg.SeverityGMM(2, seed=0, signs=bg.fs_signs("followup")).fit(F)
+    assert m.predict_proba(F).shape == (60, 2) and np.isfinite(m.severity(F)).all()
+
+
+def test_direct_model_training_labels_use_training_cutoff_only(monkeypatch):
+    """Review fix: the rapid cut-off for the direct model's training labels comes from the training patients."""
+    seen = []
+    real = bg.rapid_progression
+
+    def spy(change, train_mask=None, quantile=0.75):
+        seen.append(train_mask)
+        return real(change, train_mask=train_mask, quantile=quantile)
+
+    monkeypatch.setattr(bg, "rapid_progression", spy)
+    ids = np.arange(60)
+    female = (ids % 3 == 0).astype(int)
+    F = np.random.default_rng(0).normal(size=(60, len(bg.FEATURES)))
+    change = np.random.default_rng(1).normal(size=60)
+    bg.crossfit({"baseline": F}, ids, female, change, 2, 3, 1, inner_repeats=2, log=lambda *x: None)
+    assert len(seen) == 3 and all(m is not None and m.sum() == 40 for m in seen)

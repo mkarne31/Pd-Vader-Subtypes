@@ -65,6 +65,7 @@ def test_fold_logic_with_fake_ltjmm(tmp_path, monkeypatch):
     for key in ("settings", "cohort_steps", "outcome", "folds", "pooled", "comparison"):
         assert key in summary
     assert len(summary["folds"]) == 2 and all("ari_vs_rq1" in r for r in summary["folds"])
+    assert all(np.isfinite(r["train_rapid_cutoff_per_year"]) for r in summary["folds"])
     assert all(r["ari_vs_rq1"]["n_common"] > 0 for r in summary["folds"])
     assert set(summary["pooled"]) == set(PROB_COLS)
     assert {"auc_overall", "auc_women", "auc_men", "gap_women_minus_men", "enrichment"} <= set(

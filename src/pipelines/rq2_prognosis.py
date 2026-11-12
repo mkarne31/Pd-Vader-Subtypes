@@ -14,8 +14,10 @@ does a subtype probability predicted from EARLY visits only forecast their REAL 
 
 Why it is leakage-free.
   * Outcome: the annualised change of UPDRS II + III from baseline to the latest visit 24-48 months after
-    baseline (ppmi.later_decline), in raw units, no model. "Rapid" = top quartile of that change. This is a
-    definition on raw data, so the cohort-wide cut-off uses no model output and is not leakage.
+    baseline (ppmi.later_decline), in raw units, no model. "Rapid" = top quartile of that change. The SCORING
+    label uses the cohort-wide cut-off (a definition on raw data). The direct model's TRAINING labels use the
+    cut-off of the training patients only, so no held-out outcome enters training (since 12 Nov 2026; run 8 used
+    the cohort-wide cut-off for training too, a negligible difference). Each fold's cut-off is in summary.json.
   * Folds: StratifiedKFold over ALL cohort patients, stratified by sex. In each fold, LTJMM and VaDER (K = 2,
     Hahnel's published settings, 20 runs + consensus) are fitted on the TRAINING patients only. Held-out
     patients never enter LTJMM or VaDER (asserted).
@@ -327,11 +329,14 @@ def main(argv=None):
         if len(np.unique(fast_tr)) < 2:
             raise ValueError(f"fold {f}: training subtypes contain only one class")
         tr_out = tr[has[tr]]                                     # training patients with an outcome
+        in_train = np.zeros(len(ids), dtype=bool)
+        in_train[tr] = True
+        rapid_tr = rapid_progression(change, train_mask=in_train)  # training labels: training patients' cut-off
         for fs, fn in feats.items():
             F_te = fn(visits, ids[te])
             clf = _fit_classifier(fn(visits, subj), fast_tr, inner_repeats, args.seed)
             probs[f"p_fast_{fs}"][te] = clf.predict_proba(F_te)[:, 1]
-            clf = _fit_classifier(fn(visits, ids[tr_out]), rapid[tr_out], inner_repeats, args.seed)
+            clf = _fit_classifier(fn(visits, ids[tr_out]), rapid_tr[tr_out], inner_repeats, args.seed)
             probs[f"p_rapid_direct_{fs}"][te] = clf.predict_proba(F_te)[:, 1]
         fold_of[te] = f
         te_s = te[has[te]]
@@ -339,6 +344,7 @@ def main(argv=None):
                "n_ltjmm_subjects": int(len(subj)), "train_fast_fraction": float(fast_tr.mean()),
                "vader_ari_mean": float(sub["ari"][0]), "vader_stability_mean": float(np.mean(sub["stability"])),
                "n_final_runs_used": int(sub["n_runs_used"]),
+               "train_rapid_cutoff_per_year": float(np.nanquantile(change[tr_out], 0.75)),
                "ltjmm": {"rhat_max_all": dg.get("rhat_max_all", dg.get("rhat_max_population")),
                          "rhat_ok": dg.get("rhat_ok"), "n_divergent": dg.get("n_divergent"),
                          "elapsed_minutes": dg.get("elapsed_minutes"), "cache_status": fd["status"]},

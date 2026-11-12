@@ -118,7 +118,20 @@ def describe_binary(x):
         return {"n": small(n), "hidden": n > 0, "summary": f"n<{MIN_CELL}" if n else "-"}
     if 0 < k < MIN_CELL:
         return {"n": n, "count": small(k), "hidden": True, "summary": f"<{MIN_CELL}"}
+    if 0 < n - k < MIN_CELL:                     # the complement would be a small cell
+        return {"n": n, "count": f">{n - MIN_CELL}", "hidden": True, "summary": f">{n - MIN_CELL} of {n}"}
     return {"n": n, "count": k, "pct": round(100 * k / n, 1), "summary": f"{k} ({100 * k / n:.1f}%)"}
+
+
+def suppress_row(cells, kind):
+    """Secondary suppression: the columns share margins (all = women + men, all = sum of subtypes), so one hidden
+    cell could be recovered by subtraction. If any cell of a count row is hidden, every cell of the row is hidden;
+    for a continuous row the per-cell n is dropped (medians and IQRs cannot be subtracted)."""
+    if not any(c.get("hidden") for c in cells.values()):
+        return cells
+    if kind == "binary":
+        return {col: {"hidden": True, "summary": "hidden (small cell in this row)"} for col in cells}
+    return {col: {k: v for k, v in c.items() if k != "n"} for col, c in cells.items()}
 
 
 def smd(x_w, x_m, binary):
@@ -180,12 +193,16 @@ def table1(df, labels, female, order, variables):
     groups = group_masks(labels, female, order)
     w = np.asarray(female) == 1
     m = np.asarray(female) == 0
-    wide = {"n patients": {col_name(g, s): small(mask.sum()) for g, s, mask in groups}}
+    sizes = {col_name(g, s): int(mask.sum()) for g, s, mask in groups}
+    if any(0 < v < MIN_CELL for v in sizes.values()):      # a small group: hide every group size (see suppress_row)
+        wide = {"n patients": {c: "hidden (small cell in this row)" for c in sizes}}
+    else:
+        wide = {"n patients": dict(sizes)}
     struct = {}
     for var, kind, label in variables:
         x = df[var].to_numpy(dtype=float)
         desc = describe_binary if kind == "binary" else describe_continuous
-        cells = {col_name(g, s): desc(x[mask]) for g, s, mask in groups}
+        cells = suppress_row({col_name(g, s): desc(x[mask]) for g, s, mask in groups}, kind)
         smds = {}
         if var != "female":
             for g in ["all"] + list(order):
@@ -240,7 +257,8 @@ def km_summary(time, event, years=YEARS):
     ok = ~np.isnan(t)
     t, e = t[ok], e[ok]
     n = len(t)
-    out = {"n": small(n), "n_treated": small(int(e.sum()))}
+    n_treated = int(e.sum())
+    out = {"n": small(n), "n_treated": small(n_treated) if not 0 < n - n_treated < MIN_CELL else f">{n - MIN_CELL}"}
     if n < MIN_CELL:
         out["hidden"] = n > 0
         return out
@@ -251,7 +269,9 @@ def km_summary(time, event, years=YEARS):
     for y in years:
         at_risk = int((t >= y).sum())
         out[f"at_risk_{y}y"] = small(at_risk)
-        out[f"pct_treated_{y}y"] = round(100 * (1 - km_survival_at(km, y)), 1) if at_risk >= MIN_CELL else None
+        events = int(((t <= y) & (e == 1)).sum())       # a % could reveal a small number of treatment starts
+        shown = at_risk >= MIN_CELL and not 0 < events < MIN_CELL
+        out[f"pct_treated_{y}y"] = round(100 * (1 - km_survival_at(km, y)), 1) if shown else None
     return out
 
 
@@ -406,7 +426,13 @@ def run(data_folder, labels_path, label_col="fast", log=print):
     time, event = treatment_times(visits, subjects)
     km_groups, tests = treatment_analysis(time, event, labels, female, order)
     for t in tests:
-        log(f"   log-rank {t['comparison']}: " + (t.get("skipped") or f"chi2 {t['chi2']:.2f}, df {t['df']}, p {t['p']:.4f}"))
+        if t.get("skipped"):
+            msg = t["skipped"]
+        elif t.get("chi2") is None:
+            msg = "not estimable (no treatment start in these patients)"
+        else:
+            msg = f"chi2 {t['chi2']:.2f}, df {t['df']}, p {t['p']:.4f}"
+        log(f"   log-rank {t['comparison']}: {msg}")
 
     log("4. LEDD ...")
     ledd_df, ledd_info = None, {"found": False}

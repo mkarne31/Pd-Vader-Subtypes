@@ -89,8 +89,10 @@ def classifier_auc(a, b, n_splits=5, seed=0):
 
 
 def real_vs_real_auc(real, seed=0, n_splits=5):
-    """Classifier AUC between two random halves of the real group: what 'indistinguishable' looks like at this
-    sample size (close to 0.5, but noisy for small groups)."""
+    """Classifier AUC between two random halves of the real group: what 'indistinguishable' looks like (close to
+    0.5). Each half has n/2 patients, while real-vs-synthetic compares n real patients with synthetic ones, so this
+    floor is noisier than the real-vs-synthetic AUC would be at the same true similarity: a rough reference,
+    not an exact null at the same sample size."""
     R = flatten(real)
     idx = np.random.default_rng(seed).permutation(len(R))
     h = len(R) // 2

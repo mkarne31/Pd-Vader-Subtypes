@@ -61,7 +61,9 @@ year 1) but had no paired test. `--rescore` reads `oof_predictions.csv` and adds
   read the slope.
 - `risk_by_predicted_subtype`: rapid rate among patients predicted fast vs slow. P(fast) predicts the subtype, not
   rapid decline, so calibrating it against rapid decline would mean nothing.
-New RQ2 runs compute all of this directly. The power simulation below says what the paired test can resolve.
+New RQ2 runs compute all of this directly. They also train the direct model on labels whose top-quartile cut-off
+comes from the training patients only (run 8 used the cohort-wide cut-off for training labels too; the scoring
+label is unchanged), so a held-out outcome never enters training. The power simulation below says what the paired test can resolve.
 
 ### 3. RQ3: one assay per marker (`rq3_biomarkers`, `ppmi_config.BIOMARKERS`)
 Run 10 found that the old patterns would average ABeta40 with ABeta42, the two p-tau panels, and plasma with serum
@@ -85,8 +87,10 @@ malignant of 421 PPMI patients (53 / 35 / 12 %); run 9 gave 32 / 50 / 18 %. MoCA
 scores, so many patients sit exactly at a percentile cut-off, and our rule ("strictly below" for mild) sends all of
 them to intermediate. The summary now has `tie_sensitivity`: patients exactly at each cut-off, and the split and the
 sex gap when a score at the cut-off counts as not severe (`--ties mild`), next to the paper's split. Diffuse
-malignant needs scores above a cut-off, so ties move patients only between mild and intermediate; the sex gap of
-run 9 cannot change. The paper's composite motor and cognition scores may also differ from ours (abstract only;
+malignant needs scores above a cut-off, so ties move classified patients only between mild and intermediate. A
+patient with a missing score can, however, switch between intermediate and unclassified (e.g. motor exactly at the
+cut-off and MoCA missing), so the classified denominator and the diffuse-malignant sex gap can move slightly.
+The paper's composite motor and cognition scores may also differ from ours (abstract only;
 the full text is not open access).
 
 ### 5. GMM baseline (`baseline_gmm`)
@@ -110,7 +114,8 @@ classifier can tell them from real ones almost by construction (next section).
 The proposal's "real vs synthetic" check. VaDER is trained 5 times; for each subtype, and for women and men
 separately, synthetic patients (with and without observation noise) are compared with real ones: standardised mean
 difference and KS statistic per column, the difference in correlation structure, and a real-vs-synthetic classifier
-AUC next to a real-vs-real noise floor. By sex, women are also compared against men subsampled to the women's group
+AUC next to a real-vs-real noise floor (random halves of the real group, so at half the group size: a rough
+reference). By sex, women are also compared against men subsampled to the women's group
 size, because small groups look worse by chance. Expect the classifier AUC near 1 with noise (section 6); the
 per-column and correlation numbers and the women-vs-men contrast are the informative parts. Nothing synthetic is
 saved: samples from a model trained on PPMI count as patient-level data.
@@ -148,7 +153,12 @@ Full tables and reading: [`sim_power_extra.md`](sim_power_extra.md). In short:
   positivity among fast women is detectable; increases cannot be, because the cell saturates.
 
 ## Checks done on this branch
-- New tests for every addition (made-up data only); each new test file passes on its own. The full-suite run and an
+- New tests for every addition (made-up data only); each new test file passes on its own.
+- An independent code review of the branch found three crashes (RQ3 with a pinned project and blank PROJECTID
+  cells, the GMM baseline with an all-missing predictor, a log line in `describe_subtypes` when a log-rank test
+  is not estimable), small cells recoverable by subtraction in Table 1, and the cohort-wide rapid cut-off used for
+  training labels; all are fixed with regression tests. It confirmed the DeLong variance, Kaplan-Meier and
+  log-rank (against scipy), the LEDD COMT arithmetic, the fast-is-last ordering everywhere, and the runbook flags. The full-suite run and an
   end-to-end dry run of `scripts/run_remaining_analyses.sh` on a made-up PPMI download are recorded below once
   finished.
 - Default behaviour of the earlier pipelines is unchanged: RQ1 without `--keep-on-part3`, RQ4 with the default tie

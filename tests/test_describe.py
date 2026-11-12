@@ -54,13 +54,19 @@ def test_small_cells_hidden():
     assert D.describe_continuous([])["summary"] == "-"
     b = D.describe_binary([1, 1, 0, 0, 0, 0, 0, 0])               # 2 of 8: count hidden
     assert b["count"] == "<5" and "pct" not in b
-    assert D.describe_binary([1] * 6 + [0] * 4)["summary"] == "6 (60.0%)"
+    assert D.describe_binary([1] * 6 + [0] * 6)["summary"] == "6 (50.0%)"
+    c = D.describe_binary([1] * 6 + [0] * 4)                       # 4 of 10 would follow by subtraction
+    assert c["hidden"] and c["summary"] == ">5 of 10" and "pct" not in c
     assert D.smd([1.0] * 4, [2.0] * 10, False) is None            # fewer than 5 women
     s = D.km_summary(np.array([1.0, 2.0, 3.0]), np.ones(3))
     assert s["n"] == "<5" and "median_years" not in s
     # 6 patients, all treated at 1 year: nobody left at risk at 2 years -> hidden
     s = D.km_summary(np.ones(6), np.ones(6))
     assert s["median_years"] == 1.0 and s["pct_treated_1y"] == 100.0 and s["pct_treated_2y"] is None
+    # 20 patients, 3 treated by year 1: the % would reveal the 3, so it is hidden
+    t = np.r_[[0.5, 0.8, 0.9], np.full(17, 4.0)]
+    s = D.km_summary(t, np.r_[np.ones(3), np.zeros(17)])
+    assert s["pct_treated_1y"] is None and s["n_treated"] == "<5" and s["at_risk_1y"] == 17
 
 
 def test_table1_hides_small_group_and_smd():
@@ -70,8 +76,13 @@ def test_table1_hides_small_group_and_smd():
     female = (np.arange(n) % 2).astype(int)
     df = pd.DataFrame({"x": rng.normal(size=n) + 2 * female})
     wide, struct = D.table1(df, labels, female, ["a", "b"], [("x", "continuous", "x")])
-    assert wide.loc["n patients", "b | all"] == "<5"
+    assert wide.loc["n patients", "b | all"].startswith("hidden")       # b has 3 patients
+    assert wide.loc["n patients", "a | all"].startswith("hidden")       # 37 = 40 - 3: hidden too
     assert wide.loc["x", "b | all"] == "n<5"
+    assert "n" not in struct["x"]["cells"]["a | all"]                   # n dropped, median kept
+    df["y"] = (np.arange(n) < 20).astype(float)                         # binary row with a small cell
+    _, st = D.table1(df, labels, female, ["a", "b"], [("y", "binary", "y")])
+    assert all(c["hidden"] for c in st["y"]["cells"].values())
     assert struct["x"]["smd_women_minus_men"]["a"] > 1.0            # planted: women higher
     assert struct["x"]["smd_women_minus_men"]["b"] is None
 
@@ -177,3 +188,22 @@ def test_list_columns_prints_names_only(tmp_path, capsys):
 def test_smd_ignores_float_noise():
     a = np.full(10, 60.91666666666667) + np.r_[1e-14, np.zeros(9)]
     assert D.smd(a, np.full(10, 60.91666666666667), False) == 0.0
+
+
+def test_inestimable_logrank_is_logged_not_crashed(tmp_path, monkeypatch):
+    """Review fix: a log-rank test without any treatment start (chi2 None) must not crash the log line."""
+    data = tmp_path / "data"
+    data.mkdir()
+    _, labels = _download_with_treatment(data)
+    lab = tmp_path / "subtypes.csv"
+    labels.to_csv(lab, index=False)
+    real = D.treatment_analysis
+
+    def no_events(time, event, *a, **k):
+        groups, tests = real(time, event, *a, **k)
+        return groups, tests + [{"comparison": "forced", "chi2": None, "df": 1, "p": None}]
+
+    monkeypatch.setattr(D, "treatment_analysis", no_events)
+    lines = []
+    D.run(data, lab, log=lines.append)
+    assert any("forced: not estimable" in line for line in lines)

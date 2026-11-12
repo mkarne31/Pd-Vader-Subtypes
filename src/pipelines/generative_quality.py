@@ -16,7 +16,8 @@ What it does (proposal, evaluation table, "Generative quality"):
        - per (time, feature): standardised mean difference and Kolmogorov-Smirnov statistic
        - correlation structure: mean |corr_real - corr_synthetic| over all column pairs
        - a real-vs-synthetic classifier (logistic regression, 5-fold CV, balanced): AUC 0.5 = indistinguishable,
-         next to the real-vs-real AUC of random halves of the same group (the noise floor at that size)
+         next to the real-vs-real AUC of random halves of the same group (a rough noise floor; each half has
+         half the patients, so it is noisier than a floor at the full group size)
      "all_subtypes" compares each sex's real patients with a synthetic mixture that has the same subtype mix.
      The first latent time is 0 for every real patient by construction; those columns are dropped (counted in
      the summary).

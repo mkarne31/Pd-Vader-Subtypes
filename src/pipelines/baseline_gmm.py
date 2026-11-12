@@ -67,7 +67,10 @@ class SeverityGMM:
 
     def fit(self, F):
         F = np.asarray(F, dtype=float)
-        self.prep = Pipeline([("impute", SimpleImputer(strategy="median")), ("scale", StandardScaler())]).fit(F)
+        # keep_empty_features: a column with no values (e.g. a predictor never recorded at V04) stays as a constant
+        # column, so the feature order and the severity signs still line up
+        self.prep = Pipeline([("impute", SimpleImputer(strategy="median", keep_empty_features=True)),
+                              ("scale", StandardScaler())]).fit(F)
         Z = self.prep.transform(F)
         self.gmm = GaussianMixture(self.k, covariance_type="full", n_init=self.n_init, reg_covar=1e-4,
                                    random_state=self.seed).fit(Z)
@@ -122,8 +125,13 @@ def gmm_on_ltjmm_scores(d, seed):
             "crosstab": crosstab(lab, "gmm", d["subtype"], "vader")}
 
 
-def crossfit(F_sets, ids, female, rapid, has, k, folds, seed, inner_repeats=5, log=print):
-    """Out-of-fold P(severe GMM cluster) and P(rapid) from a direct logistic model, per feature set, on the RQ2 folds."""
+def crossfit(F_sets, ids, female, change, k, folds, seed, inner_repeats=5, log=print):
+    """Out-of-fold P(severe GMM cluster) and P(rapid) from a direct logistic model, per feature set, on the RQ2 folds.
+
+    The direct model's training labels use the top-quartile cut-off of the TRAINING patients' change only, so no
+    held-out outcome enters training (the scoring label is the cohort-wide definition, as in RQ2)."""
+    change = np.asarray(change, dtype=float)
+    has = ~np.isnan(change)
     skf = StratifiedKFold(n_splits=folds, shuffle=True, random_state=seed)
     oof = {f"p_severe_gmm_{fs}": np.full(len(ids), np.nan) for fs in F_sets}
     oof.update({f"p_rapid_direct_{fs}": np.full(len(ids), np.nan) for fs in F_sets})
@@ -131,6 +139,9 @@ def crossfit(F_sets, ids, female, rapid, has, k, folds, seed, inner_repeats=5, l
     for f, (tr, te) in enumerate(skf.split(ids, female)):
         fold_of[te] = f
         tr_out = tr[has[tr]]
+        in_train = np.zeros(len(ids), dtype=bool)
+        in_train[tr] = True
+        rapid = rapid_progression(change, train_mask=in_train)
         for fs, F in F_sets.items():
             m = SeverityGMM(k, seed + f, signs=fs_signs(fs)).fit(F[tr])
             oof[f"p_severe_gmm_{fs}"][te] = m.predict_proba(F[te])[:, -1]
@@ -246,11 +257,12 @@ def main(argv=None):
     else:
         log("4-5. No RQ1 run folder: skipping the VaDER comparisons")
 
+    common.write_json(out / "summary.json", summary)          # steps 1-5 are kept even if step 6 fails
     log(f"6. Cross-fitted prognosis on the RQ2 folds ({args.folds} folds, seed {args.seed}) ...")
     change, _ = ppmi.later_decline(visits, ids)
-    rapid = rapid_progression(change)
+    rapid = rapid_progression(change)                          # scoring label: the cohort-wide definition
     has = ~np.isnan(change)
-    oof, fold_of = crossfit({"baseline": F, "followup": F_fu}, ids, female, rapid, has, args.k, args.folds,
+    oof, fold_of = crossfit({"baseline": F, "followup": F_fu}, ids, female, change, args.k, args.folds,
                             args.seed, inner_repeats=2 if args.quick else 5, log=log)
     s = has
     summary["prognosis"] = {"n_scored": int(s.sum()), "n_rapid": int(np.nansum(rapid)),
