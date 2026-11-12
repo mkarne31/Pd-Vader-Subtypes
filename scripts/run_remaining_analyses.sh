@@ -3,7 +3,7 @@
 #
 # RUN THIS IN A PLAIN TERMINAL, never through Claude Code or another AI tool (PPMI Data Use Agreement):
 #     cd ~/Desktop/genai/Pd-Vader-Subtypes && source .venv/bin/activate
-#     bash scripts/run_remaining_analyses.sh            # the quick steps, about 1-1.5 h in total
+#     bash scripts/run_remaining_analyses.sh            # the quick steps, about 1.5-2 h in total
 #     bash scripts/run_remaining_analyses.sh --long     # also the ON/OFF RQ1 rerun (~1.5 h) and the light RQ2 rerun (~3.5 h)
 #
 # Needs PPMI_DATA_DIR and PPMI_RESULTS_DIR (set in ~/.bash_profile) and the finished RQ1 full run in

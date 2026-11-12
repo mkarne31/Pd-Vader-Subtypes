@@ -20,7 +20,7 @@ these; each is now implemented and tested on made-up data.
 | ON/OFF Part III sensitivity | midterm limitations "Pending" | `rq1_reproduce.py --keep-on-part3` | ~1.5 h (light LTJMM) |
 | LEDD reporting, cohort description by subtype and sex | proposal "Data"; handoff "After RQ1" | `src/pipelines/describe_subtypes.py` | 1 min |
 | Generative quality (real vs synthetic) | proposal evaluation table | `src/pipelines/generative_quality.py`, `src/eval/generative.py` | 1-5 min |
-| SexVaDER (stretch) and sex-balanced sampling | proposal "SexVaDER" | `src/pipelines/sexvader.py`, `vader.fit(balance_sex=True)` | 15-25 min |
+| SexVaDER (stretch) and sex-balanced sampling | proposal "SexVaDER" | `src/pipelines/sexvader.py`, `vader.fit(balance_sex=True)` | 30-45 min (mostly the 20 × 20 nested CV) |
 | Which effects can RQ2 / RQ3 detect at our sizes? | proposal "simulation on synthetic data" | `src/pipelines/sim_power_extra.py` (run, see below) | 5 min, synthetic |
 
 Still to do by hand: the light RQ2 rerun (`--long` in the script, about 3.5 h) and the write-up.
@@ -30,7 +30,7 @@ Still to do by hand: the light RQ2 rerun (`--long` in the script, about 3.5 h) a
 ```bash
 cd ~/Desktop/genai/Pd-Vader-Subtypes && source .venv/bin/activate
 python -m pytest                                   # about 6-7 minutes
-bash scripts/run_remaining_analyses.sh             # quick steps, about 1-1.5 h
+bash scripts/run_remaining_analyses.sh             # quick steps, about 1.5-2 h (SexVaDER is half of it)
 bash scripts/run_remaining_analyses.sh --long      # plus the ON/OFF RQ1 rerun and the light RQ2 rerun (~5 h)
 ```
 The script expects the RQ1 full run in `"$PPMI_RESULTS_DIR"/rq1` and the RQ2 run in `"$PPMI_RESULTS_DIR"/rq2`.
@@ -153,14 +153,21 @@ Full tables and reading: [`sim_power_extra.md`](sim_power_extra.md). In short:
   positivity among fast women is detectable; increases cannot be, because the cell saturates.
 
 ## Checks done on this branch
-- New tests for every addition (made-up data only); each new test file passes on its own.
-- An independent code review of the branch found three crashes (RQ3 with a pinned project and blank PROJECTID
-  cells, the GMM baseline with an all-missing predictor, a log line in `describe_subtypes` when a log-rank test
-  is not estimable), small cells recoverable by subtraction in Table 1, and the cohort-wide rapid cut-off used for
-  training labels; all are fixed with regression tests. It confirmed the DeLong variance, Kaplan-Meier and
-  log-rank (against scipy), the LEDD COMT arithmetic, the fast-is-last ordering everywhere, and the runbook flags. The full-suite run and an
-  end-to-end dry run of `scripts/run_remaining_analyses.sh` on a made-up PPMI download are recorded below once
-  finished.
-- Default behaviour of the earlier pipelines is unchanged: RQ1 without `--keep-on-part3`, RQ4 with the default tie
-  rule, `vader.fit` without `balance_sex` (tested bit-identical), RQ2's existing numbers. RQ3 will give different
-  numbers from any earlier attempt, on purpose (one assay per marker).
+- **Tests:** new tests for every addition (made-up data only); the full suite passes (149 tests, 12 Nov, after the
+  review fixes).
+- **Code review:** an independent review of the branch found three crashes (RQ3 with a pinned project and blank
+  PROJECTID cells, the GMM baseline with an all-missing predictor, a log line in `describe_subtypes` when a
+  log-rank test is not estimable), small cells recoverable by subtraction in Table 1, and the cohort-wide rapid
+  cut-off used for the direct model's training labels; all are fixed with regression tests. It confirmed the
+  DeLong variance, Kaplan-Meier and log-rank (against scipy), the LEDD COMT arithmetic, the fast-is-last ordering
+  everywhere, and the runbook's flags.
+- **Dry run:** `scripts/run_remaining_analyses.sh` ran end to end on a made-up PPMI download (80 patients, every
+  optional table: RBD, biospecimen, SAA, LEDD, Socio-Economics; quick RQ1 and RQ2 runs as inputs). Every step
+  finished and wrote a valid `summary.json`; the steps changed by the review were rerun afterwards, and
+  `--keep-on-part3` was checked with a quick RQ1 run. On 80 made-up patients the SexVaDER step took 25 min, almost
+  all of it subtype prediction; sklearn prints many warnings there when a subtype is tiny (harmless; not expected
+  at K = 2 on PPMI).
+- **Unchanged defaults:** RQ1 without `--keep-on-part3`, RQ4 with the default tie rule, and `vader.fit` without
+  `balance_sex` (tested bit-identical) behave as before. `--rescore` leaves run 8's stored probabilities untouched;
+  a new RQ2 run trains the direct model on training-only cut-offs, so its numbers can differ slightly from run 8.
+  RQ3 will give different numbers from any earlier attempt, on purpose (one assay per marker).
