@@ -14,6 +14,9 @@ live outside the repo in `$PPMI_RESULTS_DIR` (patient-level files; never commit)
 | 5 | 6 Nov, 05:07–05:21 | Hyperparameter search on the light fit | `rq1_light_search/` |
 | 6 | 6 Nov, 05:12–05:29 | Random-forest predictor on the light fit | `rq1_light_rf/` |
 | 7 | 6 Nov, evening | RQ2 cross-fitted prognosis pipeline implemented (commit `dfd2891`); first run pending | `rq2/` |
+| 8 | finished by 11 Nov (162 min) | RQ2 cross-fitted prognosis run, `fast` LTJMM | `rq2/` |
+| 9 | 11 Nov | RQ4 rule-based subtypes (Fereshtehnejad 2017) vs VaDER | `rq4/` |
+| 10 | 11 Nov | RQ3 `--list-tests` on the new biospecimen and SAA tables (assay check, no models) | — |
 
 ---
 
@@ -95,6 +98,74 @@ classifier fit on training folds; held-out patients scored from early visits aga
 (top-quartile annualised change in UPDRS II + III at 24–48 months); direct-prediction baseline; by-sex gaps.
 Tested on made-up data. **First real run pending** — record it here as run 8.
 
+## 8. RQ2 cross-fitted prognosis, `fast` LTJMM — finished by 11 Nov (162 min)
+
+`python -m src.pipelines.rq2_prognosis --ltjmm fast --parallel 2 --rq1-subtypes .../rq1/subtypes.csv`
+
+- **Settings:** 5 folds stratified by sex (seed 1); LTJMM `fast` = 4 × (1,000 + 1,000), thin 4 — shorter than the
+  `light` setting that runs 3 and 4 checked against the full fit; VaDER K = 2 with Hähnel's PPMI values, 20 runs +
+  consensus per fold; logistic regression with Hähnel's C grid (5 inner repeats).
+- **Outcome:** 331 of 402 patients have a visit 24–48 months after baseline (253 of them at month 48). Rapid = top
+  quartile of annualised change in UPDRS II + III (cut-off 6.0 points/year): 85 rapid; women 24 / 105, men 61 / 226.
+- **LTJMM:** every fold converged (R-hat 1.012–1.016, 0 divergences); 26–83 min per fold. Two folds at a time was
+  slower than one at a time would have been (162 min against about 130).
+- **Fold subtypes:** fast 44–50 % of training patients (RQ1: 39 %); ARI against the RQ1 labels 0.60–0.82, against
+  0.81–0.87 between seed reruns within a fold.
+- **Pooled out-of-fold AUC for later rapid progression** (base rate 25.7 %):
+
+| Probability | Overall | Women | Men | Gap W − M [95 % CI] | Verdict | Rapid share in top 30 % | Fold mean ± sd |
+|---|---|---|---|---|---|---|---|
+| Subtype, baseline | 0.551 | 0.576 | 0.538 | +0.038 [−0.119, +0.189] | inconclusive | 29 % | 0.592 ± 0.061 |
+| Subtype, baseline + year 1 | 0.679 | 0.744 | 0.651 | +0.093 [−0.048, +0.215] | inconclusive | 39 % | 0.682 ± 0.058 |
+| Direct, baseline | 0.625 | 0.606 | 0.634 | −0.028 [−0.180, +0.127] | inconclusive | 39 % | 0.623 ± 0.044 |
+| Direct, baseline + year 1 | 0.759 | 0.825 | 0.727 | +0.097 [−0.047, +0.219] | inconclusive | 52 % | 0.774 ± 0.069 |
+
+- **Subtype vs direct:** direct is higher in 4 of 5 folds for both feature sets (fold 1 is the exception). No paired
+  test yet.
+- **Conclusion:** in held-out patients the baseline subtype barely forecasts real decline (0.551, top-30 % enrichment
+  29 % vs 26 %); predicting decline directly does better. By sex every gap is inconclusive with intervals of about
+  ±0.15, as the proposal's estimate for about 25 rapid women predicted; unlike RQ1, women score higher than men in
+  3 of 4 rows. For the subtype probability the pooled AUC is below the fold mean (0.551 vs 0.592): each
+  fold's VaDER defines "fast" slightly differently. **To do:** rerun with `light` LTJMM into `rq2_light/`; add the
+  paired subtype-vs-direct test, calibration and bootstrap-resample stability.
+
+## 9. RQ4 rule-based subtypes vs VaDER — 11 Nov (about a minute)
+
+`python -m src.pipelines.rq4_rule_based` (2,000 bootstrap resamples, seed 0)
+
+- **Data:** REM Sleep Behavior Disorder Screening Questionnaire downloaded 11 Nov 2026 (file name in
+  `rq4/summary.json`); every configured RBDSQ core item found. VaDER labels: RQ1 full fit (run 4).
+- **Subtypes:** 399 of 402 classified (< 5 unclassified): mild motor-predominant 128 (32.1 %; women 48, men 80),
+  intermediate 201 (50.4 %; 67 / 134), diffuse malignant 70 (17.5 %; 18 / 52).
+- **By sex:** diffuse malignant women 13.5 %, men 19.5 %, gap −0.060 [−0.135, +0.015]. VaDER fast on the same
+  patients women 36.1 %, men 41.4 % (as in RQ1), gap −0.053 [−0.154, +0.049]. Rule minus VaDER gap −0.008
+  [−0.132, +0.113].
+- **Agreement:** ARI 0.029. VaDER-fast share by rule subtype: mild 25 % (32 / 128), intermediate 42 % (85 / 201),
+  diffuse malignant 59 % (41 / 70). Diffuse malignant vs the rest against fast vs slow: kappa ≈ 0.15 (from the
+  cross-table).
+- **Conclusion:** both schemes put men slightly more often in their severe group, by about the same amount, so
+  there is no sign that the method changes the sex pattern; the interval (about ±0.12) cannot rule out a moderate
+  difference. The schemes agree only weakly (baseline severity vs later progression), but the gradient is clear.
+  **To check:** the subtype split against the paper's PPMI split (scores exactly at a cut-off count as intermediate,
+  and MoCA and RBDSQ are integer scores).
+
+## 10. RQ3 assay check (`--list-tests`) — 11 Nov
+
+`python -m src.pipelines.rq3_biomarkers --list-tests`
+
+- **Data:** Current_Biospecimen_Analysis_Results and SAA_Biospecimen_Analysis_Results downloaded 11 Nov 2026
+  (files dated 11Nov2026; the clinical tables are still the 03 Nov cut).
+- **Columns:** every configured name found (CLINICAL_EVENT, TYPE, TESTNAME, TESTVALUE; SAA_Status with Positive /
+  Negative / Inconclusive). Both files also have PROJECTID; the biospecimen file has UNITS and a CSF LAB_QC_FLAG row;
+  the SAA file has SAAMethod, SAA_Type and kinetic measures (Fmax, TTT, T50, AUC, slope per replicate).
+- **Assays (all PPMI participants):** CSF ABeta40, ABeta42, pTau181 and eMTBR-TAU243 (a 1,914-participant panel);
+  CSF pTau and tTau (1,302); plasma NFL and GFAP (1,581); plasma Ptau217p (1,302); serum NfL (1,141). No CSF NfL
+  among the 60 most common assays.
+- **Problem:** the BIOMARKERS patterns would average ABeta40 with ABeta42, pTau181 with pTau, and plasma with serum
+  NfL; SAA is not restricted to CSF and the QC flag is unused. RQ3 was not run.
+- **Next:** `--list-tests` now counts the cohort's baseline rows by assay, project and units (branch
+  `rq3-assay-check`); run it, then pin each marker to one assay and project.
+
 ---
 
 ## Summary of what the runs established
@@ -105,3 +176,15 @@ Tested on made-up data. **First real run pending** — record it here as run 8.
 3. Light and full MCMC give the same answers (runs 3 vs 4).
 4. By sex: stability is equal in every run; prediction is lower for women in all eight model/feature/fit
    comparisons but inconclusive under the ±0.10 rule.
+5. RQ2 (run 8, `fast` LTJMM): in held-out patients the baseline subtype barely forecasts real decline (AUC 0.551);
+   predicting decline directly does better (0.625; 0.759 with year 1). By sex everything is inconclusive (about ±0.15).
+6. RQ4 (run 9): rule-based and VaDER subtypes agree only weakly but tilt toward men by the same amount (difference
+   −0.008 [−0.132, +0.113]).
+
+## Next (as of 11 Nov)
+
+- RQ2: `light` rerun into `rq2_light/`; code the paired subtype-vs-direct test, calibration and bootstrap-resample
+  stability, then re-score (cached fold fits, minutes); optional full-length fold fits.
+- RQ3: run the new `--list-tests`, pin each marker to one assay, then run RQ3.
+- RQ4: compare the subtype split with Fereshtehnejad et al. 2017.
+- Report: RQ2 section, simulation figure, and the "five times as many women" sentence (`overleaf/analysis.tex`).
