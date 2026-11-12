@@ -1,7 +1,7 @@
 """RQ1: reproduce the fast/slow progression subtypes of Hahnel et al. 2024 on PPMI (lightweight version).
 
     python -m src.pipelines.rq1_reproduce [--quick] [--k K] [--search N] [--rf] [--ltjmm {hahnel,light}]
-                                          [--refit-ltjmm] [--seed S] [--data-dir DIR] [--out DIR]
+                                          [--refit-ltjmm] [--keep-on-part3] [--seed S] [--data-dir DIR] [--out DIR]
 
 Data come from $PPMI_DATA_DIR (default ~/PPMI/data); results go to $PPMI_RESULTS_DIR/<name>
 (default ~/PPMI/results/<name>); both folders must be OUTSIDE the repo (src/paths.py).
@@ -20,7 +20,10 @@ Steps, all on the full cohort as in the paper (each is printed with its elapsed 
 
 Flags: --quick tiny crash-check settings (results in rq1_quick); --k force K; --search N random search of N
 trials per K over Hahnel's grid (writes vader_trials.csv); --rf add random forests; --ltjmm light uses fewer
-MCMC iterations (results in rq1_light); --refit-ltjmm ignore the LTJMM cache; --seed (default 1).
+MCMC iterations (results in rq1_light); --refit-ltjmm ignore the LTJMM cache; --seed (default 1);
+--keep-on-part3 the ON/OFF sensitivity analysis: a visit that only has an ON-medication Part III exam keeps
+that exam's Part III and PIGD scores instead of counting them as missing (ppmi_config.DROP_ON_ONLY_PART3 = False;
+results in <name>_onpart3, e.g. rq1_light_onpart3; the LTJMM is refitted because its input changes).
 
 What "lightweight" drops compared with Hahnel et al.: the 360-setting x 20 VaDER hyperparameter search (we use
 their published final values), XGBoost and the peephole LSTM (we use logistic regression, optionally a random
@@ -300,9 +303,12 @@ def build_parser():
     ap.add_argument("--rf", action="store_true", help="also predict with a random forest")
     ap.add_argument("--ltjmm", choices=["hahnel", "light"], default="hahnel", help="MCMC settings")
     ap.add_argument("--refit-ltjmm", action="store_true", help="ignore the cached LTJMM fit")
+    ap.add_argument("--keep-on-part3", action="store_true",
+                    help="sensitivity: use the ON exam's Part III when a visit has no OFF exam")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--data-dir", default=None, help="default: $PPMI_DATA_DIR, else ~/PPMI/data")
-    ap.add_argument("--out", default=None, help="default: $PPMI_RESULTS_DIR/<rq1|rq1_light|rq1_quick>")
+    ap.add_argument("--out", default=None,
+                    help="default: $PPMI_RESULTS_DIR/<rq1|rq1_light|rq1_quick>[_onpart3]")
     return ap
 
 
@@ -329,9 +335,22 @@ def load_cached_ltjmm(cache, refit, long, patients, mcmc, seed=1):
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
+    if not args.keep_on_part3:
+        return _main(args)
+    previous = C.DROP_ON_ONLY_PART3
+    C.DROP_ON_ONLY_PART3 = False          # read by ppmi.select_part3_exam when the data are loaded
+    try:
+        return _main(args)
+    finally:
+        C.DROP_ON_ONLY_PART3 = previous
+
+
+def _main(args):
     cfg = make_config(args.quick, args.search, args.ltjmm)
     folder = data_dir(args.data_dir)
     name = "rq1_quick" if args.quick else ("rq1_light" if args.ltjmm == "light" else "rq1")
+    if args.keep_on_part3:
+        name += "_onpart3"
     out = results_dir(args.out, name)
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
@@ -407,7 +426,8 @@ def main(argv=None):
     log("8. Writing outputs ...")
     summary = summarize(
         sub, female, fast, prediction, seed=args.seed,
-        X=X, outcomes=res.outcomes, settings={"config": cfg, "flags": vars(args)},
+        X=X, outcomes=res.outcomes,
+        settings={"config": cfg, "flags": vars(args), "drop_on_only_part3": C.DROP_ON_ONLY_PART3},
         cohort_steps=data["steps"], n_undated_visits=data["n_undated_visits"], n_item_nan=data["n_item_nan"],
         ltjmm={**dg, "cache_status": status})
     (out / "summary.json").write_text(json.dumps(_jsonable(summary), indent=2, allow_nan=False))
