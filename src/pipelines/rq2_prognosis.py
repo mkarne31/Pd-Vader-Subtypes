@@ -3,6 +3,7 @@
     python -m src.pipelines.rq2_prognosis [--folds 5] [--ltjmm {light,fast,hahnel}] [--parallel N] [--quick]
                                           [--refit-ltjmm] [--rq1-subtypes PATH] [--seed 1]
                                           [--data-dir DIR] [--out DIR]
+    python -m src.pipelines.rq2_prognosis --rescore [--out DIR]     # re-score a finished run in seconds
 
 Run this in your own terminal, not through an AI tool (PPMI Data Use Agreement). Data come from
 $PPMI_DATA_DIR, results go to $PPMI_RESULTS_DIR/<rq2|rq2_quick>; both must be OUTSIDE the repo (src/paths.py).
@@ -27,6 +28,17 @@ Why it is leakage-free.
 Scores per probability: AUC overall / women / men, women-minus-men gap with bootstrap verdict, enrichment
 (share of rapid progressors among the 30 % of patients with the highest probability vs the base rate), and
 per-fold AUC mean +/- sd.
+
+Paired tests and calibration ("paired_tests", "calibration", "risk_by_predicted_subtype" in summary.json):
+  * subtype-mediated vs direct, and baseline + year 1 vs baseline, on the SAME held-out patients: DeLong test of
+    the AUC difference, and a 2,000-resample patient-bootstrap interval stratified by sex; also within women and
+    within men (DeLong).
+  * calibration of the direct probabilities against the rapid label (Brier, calibration intercept and slope,
+    mean predicted vs observed, quintile table), overall and by sex. The classifiers use balanced class weights,
+    which shifts every probability towards 0.5, so expect a negative intercept; the slope is the informative part.
+  * P(fast subtype) predicts a different target, so its "calibration" against rapid decline is not meaningful;
+    instead: the rapid rate among patients predicted fast (p >= 0.5) vs slow, and their ratio.
+--rescore recomputes these from OUT/oof_predictions.csv and adds them to OUT/summary.json (no LTJMM, no VaDER).
 
 --parallel N runs up to N fold LTJMM fits at once (each uses 4 cores). Folds whose cached fit is still valid
 are skipped. Run time: a light LTJMM fit takes about 67 min on the author's laptop (--ltjmm fast: about 25 min), so 5 folds take about
@@ -53,6 +65,7 @@ from src.data import ppmi
 from src.data import ppmi_config as C
 from src.eval.baseline_prediction import HAHNEL_CS, make_classifier
 from src.eval.bootstrap import gap_with_verdict
+from src.eval.compare import calibration_summary, delong_paired, paired_auc_gap, risk_by_class
 from src.eval.crossfit import rapid_progression
 from src.eval.metrics import auc
 from src.ltjmm import ltjmm
@@ -63,6 +76,9 @@ QUICK_MCMC = dict(chains=2, iter_warmup=200, iter_sampling=200, thin=1)
 FAST_MCMC = dict(chains=4, iter_warmup=1000, iter_sampling=1000, thin=4)     # about 25 min per fit
 PROBS = ("p_fast_baseline", "p_fast_followup", "p_rapid_direct_baseline", "p_rapid_direct_followup")
 TOP_SHARE = 0.30
+# (first, second): AUC(first) - AUC(second) on the same held-out patients
+PAIRS = (("p_fast_baseline", "p_rapid_direct_baseline"), ("p_fast_followup", "p_rapid_direct_followup"),
+         ("p_fast_followup", "p_fast_baseline"), ("p_rapid_direct_followup", "p_rapid_direct_baseline"))
 
 
 def _fit_worker(long, patients, mcmc, seed, output_dir, cache):
@@ -115,8 +131,73 @@ def pooled_metrics(rapid, female, probs, seed=1):
     return out
 
 
+def extra_metrics(rapid, female, probs, seed=1, n_boot=2000):
+    """Paired AUC comparisons, calibration of the direct probabilities, and the rapid rate by predicted subtype,
+    on the scored patients (rapid is 0/1 without NaN). Aggregate numbers only."""
+    rapid, female = np.asarray(rapid, dtype=float), np.asarray(female).astype(int)
+    probs = {n: np.asarray(p, dtype=float) for n, p in probs.items()}
+    w = female == 1
+    groups = {"all": np.ones(len(rapid), dtype=bool), "women": w, "men": ~w}
+    paired = {}
+    for a, b in PAIRS:
+        if a not in probs or b not in probs:
+            continue
+        paired[f"{a}_minus_{b}"] = {
+            "delong": delong_paired(rapid, probs[a], probs[b]),
+            "bootstrap": paired_auc_gap(rapid, probs[a], probs[b], strata=female, n_boot=n_boot, seed=seed),
+            "delong_women": delong_paired(rapid[w], probs[a][w], probs[b][w]),
+            "delong_men": delong_paired(rapid[~w], probs[a][~w], probs[b][~w]),
+        }
+    calib = {n: {g: calibration_summary(rapid[m], probs[n][m]) for g, m in groups.items()}
+             for n in probs if n.startswith("p_rapid_direct")}
+    risk = {n: {g: risk_by_class(rapid[m], probs[n][m]) for g, m in groups.items()}
+            for n in probs if n.startswith("p_fast")}
+    return {"paired_tests": paired, "calibration": calib, "risk_by_predicted_subtype": risk,
+            "calibration_note": "Classifiers use balanced class weights, so probabilities are shifted towards 0.5 "
+                                "and the calibration intercept is expected to be negative; read the slope. "
+                                "P(fast subtype) targets the subtype, not rapid decline: see "
+                                "risk_by_predicted_subtype instead of calibration for it."}
+
+
+def log_extra(extra, log):
+    log("\nPaired AUC differences on the same held-out patients (DeLong p; bootstrap 95 % interval)")
+    for name, r in extra["paired_tests"].items():
+        d, bt = r["delong"], r["bootstrap"]
+        log(f"  {name:<52} {d['difference']:+.3f}  p={d['p']:.3f}  [{bt['lower']:+.3f}, {bt['upper']:+.3f}]  "
+            f"women {r['delong_women']['difference']:+.3f}  men {r['delong_men']['difference']:+.3f}")
+    log("Calibration of the direct probabilities (slope; mean predicted vs observed)")
+    for name, by in extra["calibration"].items():
+        log("  " + name + ": " + "; ".join(
+            f"{g} slope {c['slope']:.2f}, {c['mean_predicted']:.2f} vs {c['observed_rate']:.2f}" for g, c in by.items()))
+    log("Rapid rate among patients predicted fast vs slow (p >= 0.5)")
+    for name, by in extra["risk_by_predicted_subtype"].items():
+        log("  " + name + ": " + "; ".join(
+            f"{g} {r['rate_high']:.2f} vs {r['rate_low']:.2f}" for g, r in by.items()))
+
+
+def rescore(out, seed=1, log=print):
+    """Add the paired tests and calibration to a finished run's summary.json, from its oof_predictions.csv."""
+    oof_file, summ_file = out / "oof_predictions.csv", out / "summary.json"
+    if not oof_file.is_file():
+        raise SystemExit(f"{oof_file} not found: run the pipeline first (or point --out at the run folder)")
+    oof = pd.read_csv(oof_file)
+    s = oof["rapid"].notna().to_numpy()
+    probs = {n: oof.loc[s, n].to_numpy(dtype=float) for n in PROBS if n in oof.columns}
+    extra = extra_metrics(oof.loc[s, "rapid"].to_numpy(), oof.loc[s, "female"].to_numpy(), probs, seed=seed)
+    summary = json.loads(summ_file.read_text()) if summ_file.is_file() else {}
+    summary.update(extra)
+    summary["rescored"] = time.strftime("%Y-%m-%d %H:%M:%S")
+    summ_file.write_text(json.dumps(rq1._jsonable(summary), indent=2, allow_nan=False))
+    log(f"Re-scored {int(s.sum())} held-out patients with an outcome from {oof_file.name}")
+    log_extra(extra, log)
+    log(f"updated {summ_file}")
+    return summary
+
+
 def build_parser():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--rescore", action="store_true",
+                    help="only add paired tests and calibration to OUT/summary.json from OUT/oof_predictions.csv")
     ap.add_argument("--folds", type=int, default=5)
     ap.add_argument("--ltjmm", choices=["light", "hahnel", "fast"], default="light",
                     help="MCMC settings (fast: 4 x 2000 iterations, about 25 min per fit)")
@@ -139,6 +220,8 @@ def main(argv=None):
     mcmc = dict(QUICK_MCMC) if args.quick else (dict(FAST_MCMC) if args.ltjmm == "fast" else dict(cfg["ltjmm"]))
     cfg["ltjmm"] = mcmc
     inner_repeats = 2 if args.quick else 5
+    if args.rescore:
+        return rescore(results_dir(args.out, "rq2_quick" if args.quick else "rq2"), seed=args.seed)
     folder = data_dir(args.data_dir)
     out = results_dir(args.out, "rq2_quick" if args.quick else "rq2")
     out.mkdir(parents=True, exist_ok=True)
@@ -282,6 +365,9 @@ def main(argv=None):
         "cohort_steps": data["steps"], "n_patients": int(len(ids)), "n_women": int(w.sum()),
         "outcome": outcome_info, "folds": folds_out, "pooled": pooled, "comparison": comparison,
     }
+    extra = extra_metrics(rapid[s], female[s], {n: probs[n][s] for n in PROBS}, seed=args.seed,
+                          n_boot=200 if args.quick else 2000)
+    summary.update(extra)
     (out / "summary.json").write_text(json.dumps(rq1._jsonable(summary), indent=2, allow_nan=False))
     pd.DataFrame({C.ID: ids, "fold": fold_of, "female": female, "change_per_year": change, "rapid": rapid,
                   **probs}).to_csv(out / "oof_predictions.csv", index=False)
@@ -293,6 +379,7 @@ def main(argv=None):
         fmt = lambda x: "n/a" if x is None or np.isnan(x) else format(x, ".3f")  # noqa: E731
         log(f"  {n:<26}{fmt(m['auc_overall']):>9}{fmt(m['auc_women']):>8}{fmt(m['auc_men']):>8}"
             f"  {m['gap_women_minus_men']['verdict']}")
+    log_extra(extra, log)
     log(f"Files written to {out}")
     return summary
 

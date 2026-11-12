@@ -71,6 +71,9 @@ def test_fold_logic_with_fake_ltjmm(tmp_path, monkeypatch):
         summary["pooled"]["p_fast_baseline"])
     assert len(summary["comparison"]) == 2 and {"metric", "subtype_mediated", "direct"} <= set(summary["comparison"][0])
     assert summary["outcome"]["n_outcome"] == len(scored)
+    assert set(summary["paired_tests"]) == {f"{a}_minus_{b}" for a, b in rq2.PAIRS}
+    assert set(summary["calibration"]) == {"p_rapid_direct_baseline", "p_rapid_direct_followup"}
+    assert set(summary["risk_by_predicted_subtype"]["p_fast_baseline"]) == {"all", "women", "men"}
     json.loads((out / "summary.json").read_text())      # valid JSON (no NaN)
     assert (out / "fold0" / "ltjmm.npz").exists() and (out / "run.log").exists()
 
@@ -99,3 +102,28 @@ def test_ltjmm_choices():
     assert rq2.build_parser().parse_args([]).ltjmm == "light"
     assert rq2.build_parser().parse_args(["--ltjmm", "fast"]).ltjmm == "fast"
     assert rq2.FAST_MCMC == dict(chains=4, iter_warmup=1000, iter_sampling=1000, thin=4)
+
+
+def test_rescore_adds_paired_tests_to_an_existing_run(tmp_path):
+    """--rescore reads oof_predictions.csv and summary.json only (no data folder, no LTJMM)."""
+    rng = np.random.default_rng(0)
+    n = 200
+    rapid = (rng.random(n) < 0.25).astype(float)
+    rapid[:10] = np.nan                                  # patients without an outcome are skipped
+    female = (rng.random(n) < 0.35).astype(int)
+    base = np.nan_to_num(rapid)
+    oof = {"PATNO": np.arange(n), "fold": np.arange(n) % 5, "female": female, "change_per_year": rng.normal(size=n),
+           "rapid": rapid}
+    for i, name in enumerate(PROB_COLS):
+        oof[name] = 1 / (1 + np.exp(-(0.5 * (i + 1) * base + rng.normal(size=n))))
+    out = tmp_path / "rq2"
+    out.mkdir()
+    pd.DataFrame(oof).to_csv(out / "oof_predictions.csv", index=False)
+    (out / "summary.json").write_text(json.dumps({"pooled": {"kept": True}}))
+    s = rq2.main(["--rescore", "--out", str(out)])
+    saved = json.loads((out / "summary.json").read_text())
+    assert saved["pooled"] == {"kept": True} and "rescored" in saved
+    pair = saved["paired_tests"]["p_fast_baseline_minus_p_rapid_direct_baseline"]
+    assert pair["delong"]["n_pos"] + pair["delong"]["n_neg"] == n - 10
+    assert pair["delong"]["difference"] < 0                # the direct scores carry more signal here
+    assert s["calibration"]["p_rapid_direct_followup"]["women"]["n"] == int((female[10:] == 1).sum())
