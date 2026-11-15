@@ -4,17 +4,21 @@
 [`experiment_log.md`](experiment_log.md); the code for everything marked "code ready" is described in
 [`overnight_analyses.md`](overnight_analyses.md) and runs with `bash scripts/run_remaining_analyses.sh`.*
 
+*Update, 15 November 2026: every coded analysis has now run (experiment log, runs 12 and 13), RQ3 included. Those
+results are not written up here yet; the aggregate `summary.json` files are in the team's shared Google Drive folder
+(shared only with the three of us).*
+
 ## In short
 
 | | Question (proposal) | Status | Evidence |
 |---|---|---|---|
 | RQ1 | Can we reproduce Hähnel et al.'s fast and slow subtypes on PPMI? | **Answered** | runs 3-6 |
-| RQ2 | Are the subtypes equally reliable for men and women (stability, prediction from early visits)? | **Mostly answered**; checks coded, not run | runs 4, 8 |
-| RQ3 | Do subtypes differ in biomarkers, and do the differences depend on sex? | **Not answered**; code fixed, not run | run 10 (assay check only) |
+| RQ2 | Are the subtypes equally reliable for men and women (stability, prediction from early visits)? | **Mostly answered**; remaining checks run 15 Nov, not yet written up | runs 4, 8, 11, 12 |
+| RQ3 | Do subtypes differ in biomarkers, and do the differences depend on sex? | **Run 15 Nov**, not yet written up | runs 10, 13 |
 | RQ4 | Do VaDER and rule-based subtypes split men and women differently? | **Answered** | run 9 |
 
-Minimum deliverable (proposal): reproduced subtypes ✓, by-sex evaluation ✓, biomarker comparison ✗ (RQ3 is the
-gap: a few minutes of compute once the assays are checked).
+Minimum deliverable (proposal): reproduced subtypes ✓, by-sex evaluation ✓, biomarker comparison: run 15 Nov
+(run 13), still to be written up.
 
 ## RQ1: reproduction
 
@@ -40,20 +44,22 @@ gap: a few minutes of compute once the assays are checked).
   year 1). Every by-sex gap is **inconclusive** (intervals about ±0.15).
 - **Power (synthetic simulations):** with about 105 women (24 rapid) the by-sex intervals are about ±0.15, wider than
   the ±0.10 margin, so "equal" cannot be reached; "inconclusive" is the expected answer at this sample size.
-- **Left (code ready):** paired subtype-vs-direct test and calibration (`rq2_prognosis --rescore` on `rq2_light`,
-  seconds); stability over patient bootstrap resamples (`stability_bootstrap`, 10-20 min).
+- **Run 15 Nov (run 12), not yet written up:** paired subtype-vs-direct test and calibration (`rq2_prognosis
+  --rescore` on `rq2_light` and `rq2`); stability over patient bootstrap resamples (`stability_bootstrap_rq1/`).
 
 ## RQ3: biomarkers by subtype × sex
 
-- **Status:** not run. The assay check (run 10) showed the old patterns would have averaged ABeta40 with ABeta42,
-  two p-tau panels, and plasma with serum NfL, and used SAA from any sample type.
+- **Status:** run 15 Nov with Maitreyee's assay pins (run 13: VaDER and rule-based labels), not yet written up.
+  The assay check (run 10) had shown the old patterns would have averaged ABeta40 with ABeta42, two p-tau panels,
+  and plasma with serum NfL, and used SAA from any sample type.
 - **Fixed in code:** one assay per marker (full-name match; largest baseline group, alternatives listed), SAA from CSF
   only, a lab QC hook, FDR within the primary family (SAA, Aβ42, p-tau, t-tau, NfL) and separately for the exploratory
   one (plasma GFAP, p-tau217).
 - **Power (synthetic):** an overall subtype difference of about 0.3 SD is detectable; a subtype × sex interaction must be
   about 0.6-0.8 SD; for SAA (about 88 % positive) only a large drop among fast women.
-- **Left:** run `rq3_biomarkers --list-tests`, check the chosen assays and fill in `BIO_QC_EXCLUDE`
-  (`src/data/ppmi_config.py`), then run RQ3 on the VaDER and the rule-based labels (minutes).
+- **Assay pins (PR #4):** CSF Aβ42, p-tau and t-tau from PROJECTID 125; plasma NfL and GFAP from the
+  "Average (pg/ml)" rows; no QC exclusion (the only lab QC flags belong to assays RQ3 does not use).
+- **Left:** check each marker's chosen assay and patient count in `rq3_vader/summary.json`, then write up.
 
 ## RQ4: VaDER vs rule-based subtypes by sex
 
@@ -63,25 +69,25 @@ gap: a few minutes of compute once the assays are checked).
 - **Verdict:** no sign that the method changes the sex pattern; both tilt toward men by the same amount (a moderate
   difference cannot be ruled out). The schemes agree weakly (ARI 0.03), but the VaDER-fast share rises from 25 % (mild)
   to 42 % (intermediate) to 59 % (diffuse malignant).
-- **Left (code ready, 1 min):** why our split differs from Fereshtehnejad 2017's PPMI split (53 / 35 / 12 %): the tie
-  rule at the percentile cut-offs (`rq4_rule_based`, `tie_sensitivity` block).
+- **Run 15 Nov (run 12), not yet written up:** why our split differs from Fereshtehnejad 2017's PPMI split
+  (53 / 35 / 12 %): the tie rule at the percentile cut-offs (`rq4_rule_based`, `tie_sensitivity` block).
 
 ## Beyond the research questions
 
 | Item (proposal) | Status |
 |---|---|
-| GMM baseline on baseline features | code ready, 1-3 min |
-| Real vs synthetic trajectories (generative quality) | code ready, 1-5 min |
-| SexVaDER and sex-balanced sampling (stretch) | code ready, 30-45 min |
-| Cohort table, time to treatment, LEDD by subtype × sex | code ready, 1 min; check column names with `--list-columns` |
+| GMM baseline on baseline features | run 15 Nov (run 12), not yet written up |
+| Real vs synthetic trajectories (generative quality) | run 15 Nov (run 12), not yet written up |
+| SexVaDER and sex-balanced sampling (stretch) | run 15 Nov (run 12), not yet written up |
+| Cohort table, time to treatment, LEDD by subtype × sex | run 15 Nov (run 12), not yet written up |
 | Power simulations | **done** (synthetic): [`sim_detectable_gap.md`](sim_detectable_gap.md), [`sim_power_extra.md`](sim_power_extra.md) |
 | Ablations, multimodal VaDER, Transformer encoder (stretch) | not started |
 | Midterm report | done (`docs/report/`) |
-| Final report (week 8) | not started |
+| Final report (week 8) | draft started (branch `final-report-draft`, `docs/report/final/`); red `\todo`s left |
 
-## Next steps
+## Next steps (as of 15 Nov)
 
-1. Make sure the runs from before 11 Nov (`rq1`, `rq2`, `rq4`) are in `$PPMI_RESULTS_DIR`, not `~/PPMI/results`.
-2. `rq3_biomarkers --list-tests`, check the assays, then RQ3 (closes the minimum deliverable).
-3. `bash scripts/run_remaining_analyses.sh` (about 1.5-2 h); log the results in `experiment_log.md` as runs 11 onward.
-4. Final report from runs 4, 9, 11 (RQ2; run 8 as its robustness check) and the new runs. The `--long` ON/OFF rerun is optional.
+1. Write up runs 12 and 13 in `experiment_log.md` and here, from the `summary.json` files.
+2. RQ3: check each marker's chosen assay and patient count (experiment log, run 13).
+3. Fill the `\todo`s in the final report draft from runs 4, 9, 11 (RQ2; run 8 as its robustness check), 12 and 13.
+4. Optional: the `--long` RQ1 ON/OFF rerun (about 1.5 h).

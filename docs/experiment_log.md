@@ -18,6 +18,8 @@ live outside the repo in `$PPMI_RESULTS_DIR` (patient-level files; never commit)
 | 9 | 11 Nov | RQ4 rule-based subtypes (Fereshtehnejad 2017) vs VaDER | `rq4/` |
 | 10 | 11 Nov | RQ3 `--list-tests` on the new biospecimen and SAA tables (assay check, no models) | — |
 | 11 | finished 12 Nov (about 8.3 h) | RQ2 cross-fitted prognosis run, `light` LTJMM (main RQ2 result) | `rq2_light/` |
+| 12 | 15 Nov | `run_remaining_analyses.sh`: every follow-up analysis (RQ2 re-score, RQ4 ties, RQ3, Table 1, GMM, generative quality, bootstrap stability, SexVaDER) | one folder per step |
+| 13 | 15 Nov | RQ3 rerun with the assay pins (VaDER and rule-based labels); replaces the RQ3 folders of run 12 | `rq3_vader/`, `rq3_rule/` |
 
 ---
 
@@ -193,7 +195,39 @@ Tested on made-up data. **First real run pending** — record it here as run 8.
   sets (fold 1 the exception), as in run 8.
 - **Conclusion:** confirms run 8, so the RQ2 findings do not depend on the LTJMM length. Run 11 is the RQ2 result to
   cite; run 8 is the robustness check. **Not yet re-scored** (paired subtype-vs-direct test, calibration):
-  `python -m src.pipelines.rq2_prognosis --rescore --out .../rq2_light` (seconds).
+  `python -m src.pipelines.rq2_prognosis --rescore --out .../rq2_light` (seconds). Re-scored in run 12.
+
+## 12. Remaining analyses (`scripts/run_remaining_analyses.sh`) — 15 Nov
+
+`bash scripts/run_remaining_analyses.sh` in a plain terminal (quick steps only, no `--long`). The script ended with
+"All steps finished".
+
+- **Steps (output folder in `$PPMI_RESULTS_DIR`):** RQ2 re-score of `rq2_light/` and `rq2/` (paired subtype-vs-direct
+  test, calibration); RQ4 again with the tie sensitivity and the Fereshtehnejad split (`rq4/`); RQ3 `--list-tests`;
+  RQ3 with VaDER labels (`rq3_vader/`) and rule-based labels (`rq3_rule/`); Table 1 column check; Table 1, time to
+  treatment and LEDD by VaDER subtype × sex (`describe_fast/`) and by rule-based subtype (`describe_rule_subtype/`);
+  GMM baseline (`baseline_gmm/`); generative quality for VaDER and SexVaDER (`generative_quality/`,
+  `generative_quality_sexvader/`); stability over patient bootstrap resamples (`stability_bootstrap_rq1/`); SexVaDER
+  vs VaDER (`sexvader/`).
+- **Not run:** the `--long` steps (RQ1 ON/OFF sensitivity; the light RQ2 rerun is run 11).
+- **RQ3 caveat:** these RQ3 steps chose each assay automatically. Maitreyee's assay pins (PR #4, `54b284f`) were
+  merged after the script had finished, so run 13 replaces both RQ3 folders.
+- **Results:** not written up here yet. The aggregate `summary.json` files are in the team's shared Google Drive
+  folder (shared only with the three of us); patient-level files stay in `$PPMI_RESULTS_DIR`.
+
+## 13. RQ3 with the assay pins — 15 Nov
+
+After merging `origin/rq3-assay-pins` (CSF Aβ42, p-tau and t-tau from PROJECTID 125; plasma NfL and GFAP from the
+"Average (pg/ml)" rows; no QC exclusion):
+
+```
+python -m src.pipelines.rq3_biomarkers --labels vader --subtypes .../rq1/subtypes.csv --out .../rq3_vader
+python -m src.pipelines.rq3_biomarkers --labels rule --subtypes .../rq4/rule_subtypes.csv --out .../rq3_rule
+```
+
+- **Results:** not written up here yet; `summary.json` files in the shared Google Drive folder, as for run 12.
+- **To check:** the chosen assay and patient count for each marker in `rq3_vader/summary.json`. The pins come from
+  the assay check on Maitreyee's 08 Nov download; ours is the 11 Nov biospecimen file.
 
 ---
 
@@ -210,6 +244,16 @@ Tested on made-up data. **First real run pending** — record it here as run 8.
    year 1). By sex everything is inconclusive (about ±0.15).
 6. RQ4 (run 9): rule-based and VaDER subtypes agree only weakly but tilt toward men by the same amount (difference
    −0.008 [−0.132, +0.113]).
+
+## Next (as of 15 Nov)
+
+Every coded analysis has now run (runs 12 and 13). Left:
+
+- Write up runs 12 and 13 here (numbers from the `summary.json` files) and in
+  [`status_by_rq.md`](status_by_rq.md).
+- Fill the red `\todo`s in the final report draft (branch `final-report-draft`, `docs/report/final/`).
+- RQ3: check each marker's chosen assay and patient count (run 13, "To check").
+- Optional: the `--long` RQ1 ON/OFF sensitivity rerun (about 1.5 h).
 
 ## Next (as of 12 Nov)
 
