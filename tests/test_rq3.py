@@ -126,7 +126,13 @@ def test_list_tests_shows_cohort_assays_by_project(tmp_path):
                   "UNITS": "uM", "PROJECTID": 300},
                  {**base, "TYPE": "DNA", "TESTNAME": "rs823118", "TESTVALUE": "1", "UNITS": "", "PROJECTID": 400},
                  {**base, "TYPE": "Cerebrospinal Fluid", "TESTNAME": "LAB_QC_FLAG", "TESTVALUE": "PASS",
-                  "UNITS": "", "PROJECTID": 177}]
+                  "UNITS": "", "PROJECTID": 177},
+                 # a protein ID containing "QC" with a measured value: must never be printed (15 Nov leak)
+                 {**base, "TYPE": "Plasma", "TESTNAME": "AKAP4 (UniProt:Q5JQC9)", "TESTVALUE": f"6.08{i}7426",
+                  "UNITS": "Relative Autoantigen Quantity", "PROJECTID": 256},
+                 # a numeric value in a QC-flag row: must not be printed either
+                 {**base, "TYPE": "Cerebrospinal Fluid", "TESTNAME": "LAB_QC_FLAG", "TESTVALUE": f"7.3{i}1",
+                  "UNITS": "", "PROJECTID": 178}]
         if i < 3:                                       # only 3 patients: must be hidden
             rows.append({**base, "TYPE": "Cerebrospinal Fluid", "TESTNAME": "pTau", "TESTVALUE": "20.1",
                          "UNITS": "pg/mL", "PROJECTID": 125})
@@ -148,7 +154,9 @@ def test_list_tests_shows_cohort_assays_by_project(tmp_path):
     assert any("| pTau |" in l and "| <5 |" in l for l in lines)            # small cell hidden
     assert "tTau" not in text                                              # only cohort patients
     assert "PlsEtn" not in text and "rs823118" not in text                 # not candidate assays
-    assert f"LAB_QC_FLAG = PASS: {n} patients" in text
+    assert f"QC flag LAB_QC_FLAG | 177 | PASS: {n} patients" in text
+    assert "UniProt" not in text and "6.08" not in text                     # no protein IDs, no their values
+    assert "7.3" not in text                                               # numeric QC values never printed
     assert f"Cerebrospinal Fluid | RT-QuIC | Type 1 | 500 | Positive | {n}" in text
     assert "812.3" not in text and "9123.4" not in text                    # no measured values
 
@@ -184,6 +192,10 @@ def test_one_assay_per_marker_and_saa_csf_only(tmp_path, monkeypatch):
     _download(data, n=40, seed=7)
     cohort = list(ppmi.load(data)["patients"].index)
     _multi_panel_file(data, cohort)
+    # this test checks the automatic choice, so switch off the pins set for the real download
+    unpinned = {k: {kk: vv for kk, vv in v.items() if kk not in ("project", "testname", "units")}
+                for k, v in C.BIOMARKERS.items()}
+    monkeypatch.setattr(C, "BIOMARKERS", unpinned)
     bio = pd.read_csv(data / "Current_Biospecimen_Analysis_Results_11Nov2026.csv")
     vals, info = rq3.baseline_biomarkers(bio, cohort)
     assert (vals["csf_abeta42"] == 800).all()                               # ABeta40 not averaged in
@@ -226,3 +238,14 @@ def test_project_pin_with_blank_project_ids(monkeypatch):
     vals, info = rq3.baseline_biomarkers(bio, [1, 2, 3, 4, 5, 6])
     assert vals["csf_ptau"].notna().tolist() == [True, False, True, False, True, False]
     assert info["csf_ptau"]["assay"]["PROJECTID"] == "177"
+
+
+def test_units_pin_keeps_the_average_not_the_stdev():
+    """Plasma NfL / GFAP (project 283) come as 'Average (pg/ml)' and 'Stdev' rows per sample: pin the average."""
+    b = pd.DataFrame({C.ID: [1, 1, 2, 2], C.BIO_EVENT_COL: "BL", C.BIO_TYPE_COL: "Plasma", C.BIO_TEST_COL: "NFL",
+                      C.BIO_VALUE_COL: ["10", "1", "12", "2"], "PROJECTID": 283,
+                      "UNITS": ["Average (pg/ml)", "Stdev", "Average (pg/ml)", "Stdev"]})
+    spec = dict(C.BIOMARKERS["plasma_nfl"])
+    assert spec.get("units") == "Average (pg/ml)"
+    sel = rq3.marker_rows(b, spec)
+    assert list(b.loc[sel, C.BIO_VALUE_COL]) == ["10", "12"]
