@@ -1,0 +1,13 @@
+\paragraph{Main takeaways.}
+\begin{enumerate}
+  \item \textbf{The published subtypes largely reproduce.} An independent implementation met five of six pre-registered criteria on the same cohort. The size of the fast subtype is the exception and depends on VaDER's learning rate: the fast-progressing group is in the data, but where VaDER draws the boundary is not robust.
+  \item \textbf{Subtypes are equally stable for women and men.} Assignment is decisively equal across seeds.
+  \item \textbf{Predicting the subtype from early visits is consistently worse for women}, in every comparison, but this study is too small to confirm or rule out the gap under a strict margin; the simulations show this was the expected outcome at PPMI's size.
+  \item \textbf{In a leakage-free test the subtype adds little to prognosis.} Held-out patients' baseline subtype barely forecast their real decline, and predicting decline directly did better. Reproduction AUCs computed on full-cohort labels overstate prognostic value.
+  \item \textbf{The sex pattern does not depend on the subtyping method.} Rule-based and VaDER severe groups both tilt toward men by about the same amount.
+  \item \todo{RQ3 takeaway.}
+\end{enumerate}
+
+\paragraph{Discussion.} Pooled metrics hid a consistent difference between women and men that this cohort cannot resolve. Two practical lessons follow for subtype-based trial enrichment: evaluate prognosis on held-out patients rather than on the labels used to define subtypes, and report results by sex with intervals and a pre-set margin, so that ``no significant difference'' is not mistaken for ``equally reliable''. Following \citet{picillo2022}, part of any sex difference may reflect patient-reported inputs rather than biology, which is what the biomarker analysis is meant to separate.
+
+\paragraph{Future work.} Larger and more balanced cohorts (later PPMI enrolment waves, and the external cohorts used by \citet{hahnel2024}) are needed to settle the sex gap: about 1.5 times as many women to bring intervals under the margin, and more men as well to go further. Other directions are a richer latent space than one dimension, a Transformer encoder in place of the LSTM, and multimodal VaDER that includes biomarkers as inputs.

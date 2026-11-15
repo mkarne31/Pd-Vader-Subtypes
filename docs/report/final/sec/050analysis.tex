@@ -1,0 +1,47 @@
+\subsection{What each modeling decision contributes}
+
+\begin{table}[htb]
+\centering\small
+\caption{Ablations and sensitivity analyses. Each row changes one condition relative to the main result (full LTJMM fit, published VaDER settings, logistic regression).}
+\label{tab:ablations}
+\begin{tabularx}{\linewidth}{@{}p{3.1cm}p{3.6cm}Y@{}}
+\toprule
+\textbf{Condition} & \textbf{Changed to} & \textbf{Effect} \\
+\midrule
+MCMC length & 4 $\times$ 5{,}000 instead of 4 $\times$ 25{,}000 iterations & 8 of 402 patients change subtype; every AUC moves by $\le 0.01$; all verdicts identical. \\
+VaDER hyperparameters & 24-setting random search instead of published values & $K=3$ chosen; its fastest cluster (15\,\%, 73\,\% men) matches the published fast subtype; stability drops (ARI 0.90 $\to$ 0.68). \\
+Prediction model & Random forest instead of logistic regression & AUC 0.636 / 0.693 vs.\ 0.676 / 0.721; same by-sex pattern. \\
+Predictor set & Baseline + year-1 change & AUC $+0.04$; women $+0.06$, men $+0.04$; sex gap stays inconclusive. \\
+Clustering method & GMM on baseline features instead of LTJMM + VaDER & \todo{} \\
+Sex conditioning & \method, with and without sex-balanced sampling & \todo{} \\
+Part~III state & ON-state exams allowed when no OFF exam exists & \todo{optional run} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Why the fast subtype is larger than published}
+\label{sec:hyper}
+A random search over \citeauthor{hahnel2024}'s grid preferred a learning rate of 0.01 rather than $10^{-4}$. Under those settings the two-cluster solution no longer beats random subtyping (prediction strength 0.648 vs.\ 0.679 for permuted labels) and $K=3$ is chosen, with clusters of 144, 198 and 60 patients. The fastest cluster (60 patients, 14.9\,\%, 73.3\,\% men, faster on all seven outcomes, predicted from baseline at AUC 0.702 and with one follow-up visit at 0.784) matches the published fast subtype (18\,\%, 73.0\,\%, 0.68 / 0.79) in size, sex composition and predictability. The cost is stability: adjusted Rand index 0.68 and 92\,\% of patients keeping their cluster, against 0.90 and 98\,\% for the two-cluster solution.
+
+Our reading is that the fast-progressing group described by \citet{hahnel2024} is in the data, but whether it appears as the upper part of a very stable two-way split (about 40\,\% of patients) or as the top cluster of a less stable three-way split (about 15\,\%) depends on VaDER's learning rate. With a one-dimensional latent space, VaDER divides a continuum of progression rates into Gaussians, and where it cuts is sensitive to training choices. We report the pre-registered $K=2$ result as the main finding and this sensitivity alongside it.
+
+\subsection{How much the sex comparison can detect}
+\label{sec:power}
+Across two fits, two prediction models, two predictor sets and the three-cluster solution, the subtype of women is always predicted less well than that of men (gaps $-0.06$ to $-0.23$), and seven of eight intervals exclude zero, yet none is ``different'' under the pre-set rule. To see whether this reflects the data or the study size, we simulated cohorts of the same size (135 women with 48 fast, 267 men with 110 fast) with a known true gap and passed each through the same bootstrap and margin (\Cref{fig:power}).
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=\linewidth]{fig_detectable_gap}
+\caption{Synthetic cohorts of the RQ1 size (no PPMI data). Left: how often the pre-set rule returns each verdict for a given true AUC gap. Right: mean interval half-width as the number of women grows (men fixed).}
+\label{fig:power}
+\end{figure}
+
+Even with no true gap the interval half-width is about 0.11, wider than the margin, so ``equal'' is essentially impossible (0.5\,\% of cohorts). A true gap equal to the one observed ($-0.15$) is called ``different'' in only 13\,\% of cohorts, although 68\,\% of intervals exclude zero, the pattern we saw. Increasing the number of women 1.5-fold brings the half-width under 0.10, but with the men fixed it levels off near 0.07. For the RQ2 prognosis outcome (105 women, 24 rapid) the half-width is about 0.15, so every by-sex verdict there was expected to be inconclusive whatever the truth. The consistent direction is the finding to carry forward; its size cannot be settled in this cohort.
+
+For RQ3, the same simulation approach shows that an overall subtype difference of about 0.3~SD in a biomarker is detectable, but a subtype $\times$ sex interaction must be about 0.6--0.8~SD to be detected, and for SAA (about 88\,\% positive) only a large drop among fast women.
+
+\subsection{Agreement between VaDER and rule-based subtypes}
+The weak agreement between the two schemes (adjusted Rand index 0.03) is expected: the rule uses baseline severity, VaDER uses progression over time. The clear gradient in the VaDER-fast share across rule-based subtypes (25\,\%, 42\,\%, 59\,\%) shows they measure related but distinct things. Our split (32 / 50 / 18\,\%) differs from the PPMI split reported by \citet{fereshtehnejad2017} (53 / 35 / 12\,\%); integer scores tied at the percentile cut-offs count as intermediate in our implementation. \todo{tie-sensitivity result from the rq4 tie\_sensitivity block.}
+
+\subsection{Generative quality}
+\todo{Real vs.\ synthetic trajectories sampled from VaDER, by subtype and sex (per-visit distributions, correlation structure, real-vs-synthetic classifier AUC).}
