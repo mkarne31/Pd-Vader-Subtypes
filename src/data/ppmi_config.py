@@ -160,16 +160,18 @@ BIO_VALUE_COL = "TESTVALUE"           # number, sometimes "<x" or ">x" (below / 
 # are separate assays and are kept apart here.                                                       VERIFY
 BIOMARKERS = {
     "csf_abeta42":    {"type": r"cerebrospinal fluid|csf", "test": r"a\s*-?beta\s*-?(1\s*-\s*)?42",
-                       "log": False, "family": "primary"},
+                       "log": False, "family": "primary", "project": 125},
     "csf_ptau":       {"type": r"cerebrospinal fluid|csf", "test": r"p\s*-?tau(\s*-?181p?)?",
-                       "log": True, "family": "primary"},
+                       "log": True, "family": "primary", "project": 125},
     "csf_ttau":       {"type": r"cerebrospinal fluid|csf", "test": r"t\s*-?tau|total\s*tau",
-                       "log": True, "family": "primary"},
+                       "log": True, "family": "primary", "project": 125},
     "csf_nfl":        {"type": r"cerebrospinal fluid|csf", "test": r"nfl|neurofilament( light)?",
                        "log": True, "family": "primary"},
     "serum_nfl":      {"type": r"serum", "test": r"nfl|neurofilament( light)?", "log": True, "family": "primary"},
-    "plasma_nfl":     {"type": r"plasma", "test": r"nfl|neurofilament( light)?", "log": True, "family": "primary"},
-    "plasma_gfap":    {"type": r"plasma", "test": r"gfap", "log": True, "family": "exploratory"},
+    "plasma_nfl":     {"type": r"plasma", "test": r"nfl|neurofilament( light)?", "log": True, "family": "primary",
+                       "units": "Average (pg/ml)"},
+    "plasma_gfap":    {"type": r"plasma", "test": r"gfap", "log": True, "family": "exploratory",
+                       "units": "Average (pg/ml)"},
     "plasma_ptau217": {"type": r"plasma", "test": r"p\s*-?tau\s*-?217p?", "log": True, "family": "exploratory"},
 }
 BIO_GROUP_COLS = ("PROJECTID", "UNITS")   # extra columns that define "one assay", used when present
@@ -178,6 +180,13 @@ BIO_GROUP_COLS = ("PROJECTID", "UNITS")   # extra columns that define "one assay
 # applied: `--list-tests` prints the flag values found; fill this in once you know which mean "failed". VERIFY
 BIO_QC_TEST = r"lab_?qc_?flag|qc_?flag"
 BIO_QC_EXCLUDE = []
+# 15 Nov assay check (08 Nov download): the only LAB_QC_FLAG rows in the cohort belong to the eMTBR-TAU243 and
+# DDC-activity assays (projects 281, 307, 317), none of which RQ3 uses, so no QC exclusion applies.
+# Pins from the same check: CSF Abeta42, p-tau and t-tau from one panel, PROJECTID 125 (the largest: 390 of
+# 402 patients; the alternative is project 283, 365 patients, ABeta42 / pTau181). Plasma NfL and GFAP from
+# project 283 come as two rows per sample, "Average (pg/ml)" and "Stdev" of the replicates: pin the average.
+# CSF NfL (project 152, about half the cohort), serum NfL (project 144) and plasma p-tau217 (project 276) have
+# one assay each in the cohort. SAA: the largest group is Amprion-Alpha-synuclein-SAA, project 155.
 SAA_EVENT_COL = "CLINICAL_EVENT"      # VERIFY
 SAA_STATUS_COL = "SAA_Status"         # VERIFY
 SAA_POSITIVE = ["positive"]           # lower-case values counted as positive                         VERIFY

@@ -27,7 +27,7 @@ across biomarkers, separately for the overall effect and the interaction, and se
 One assay per marker. PPMI has several panels for the same analyte (e.g. CSF p-tau from two projects, NfL in
 serum and in plasma). Rows that match a marker are grouped by sample type, assay name, PROJECTID and UNITS; the
 group with the most cohort patients at baseline is used and the others are listed in summary.json
-("other_matching_assays"). Pin a different one with "project" / "testname" in BIOMARKERS. SAA uses CSF samples
+("other_matching_assays"). Pin a different one with "project" / "testname" / "units" in BIOMARKERS. SAA uses CSF samples
 only, one SAAMethod / PROJECTID group chosen the same way. Samples whose lab QC flag is listed in
 BIO_QC_EXCLUDE are dropped (empty by default: fill it in after --list-tests shows the flag values).
 
@@ -73,6 +73,9 @@ def marker_rows(b, spec):
     sel = fullmatch(b[C.BIO_TYPE_COL], spec["type"]) & fullmatch(b[C.BIO_TEST_COL], spec["test"])
     if spec.get("testname"):
         sel &= (b[C.BIO_TEST_COL].astype("string").str.strip() == spec["testname"]).fillna(False)
+    if spec.get("units") and "UNITS" in b.columns:
+        units = b["UNITS"].astype("string").str.strip().str.lower()
+        sel &= (units == str(spec["units"]).strip().lower()).fillna(False)
     if spec.get("project") is not None and "PROJECTID" in b.columns:
         project = b["PROJECTID"].astype("string").str.strip().str.replace(r"\.0$", "", regex=True)
         sel &= (project == str(spec["project"]).strip()).fillna(False)     # blank PROJECTID: not this project
@@ -336,7 +339,8 @@ def results_table(summary):
 
 # --list-tests: assay names worth checking for RQ3 (matched against TESTNAME, case-insensitive). Lipids,
 # SNPs, urine BMP and the like are left out of the listing.
-CANDIDATE_TESTS = r"beta|tau|nfl|neurofilament|gfap|qc"     # (search, not full match: a wide net)
+CANDIDATE_TESTS = r"beta|tau|nfl|neurofilament|gfap|lab_?qc|qc_?flag"   # (search, not full match; plain "qc"
+# also hit protein IDs such as "UniProt:Q5JQC9" and printed their raw values)
 BIO_EXTRA_KEYS = ("PROJECTID", "UNITS")                 # shown when the file has them
 SAA_KEYS = ("TYPE", "SAAMethod", "SAA_Type", "PROJECTID")
 
@@ -389,9 +393,13 @@ def list_tests(data_folder, log=print):
                 n_cens = grp.loc[grp["_censored"], C.ID].nunique()
                 log("    " + " | ".join(map(str, idx)) + f" | {_count(n)} | {_count(n_cens)} | "
                     + _matched_by(idx[0], idx[1]))
-            qc = b[b[C.BIO_TEST_COL].astype(str).str.contains("qc", case=False)]
-            for (test, value), grp in qc.groupby([C.BIO_TEST_COL, C.BIO_VALUE_COL], dropna=False):
-                log(f"  {test} = {value}: {_count(grp[C.ID].nunique())} patients")
+            # QC flags: only rows whose TESTNAME is a QC flag (full match), and only non-numeric flag values, so a
+            # measurement can never be printed here
+            qc = b[fullmatch(b[C.BIO_TEST_COL], C.BIO_QC_TEST).to_numpy()]
+            qc = qc[[np.isnan(parse_value(v)[0]) for v in qc[C.BIO_VALUE_COL]]]
+            qc_keys = [C.BIO_TEST_COL] + (["PROJECTID"] if "PROJECTID" in qc.columns else []) + [C.BIO_VALUE_COL]
+            for idx, grp in qc.groupby(qc_keys, dropna=False):
+                log("  QC flag " + " | ".join(map(str, idx)) + f": {_count(grp[C.ID].nunique())} patients")
         if key == "saa":
             if any(c not in df.columns for c in (C.ID, C.SAA_EVENT_COL, C.SAA_STATUS_COL)):
                 log("  missing some SAA columns: fix SAA_* in src/data/ppmi_config.py")
