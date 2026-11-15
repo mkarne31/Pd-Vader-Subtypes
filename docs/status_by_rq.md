@@ -35,14 +35,13 @@ gap: a few minutes of compute once the assays are checked).
 - **Predicting the subtype from early visits (run 4):** baseline AUC women 0.574 / men 0.723, gap −0.149
   [−0.273, −0.022]; with year 1 0.636 / 0.763, gap −0.127 [−0.245, −0.009]. Both **inconclusive**: lower for women
   (in all eight model, feature and fit comparisons), but the intervals cross the −0.10 margin.
-- **Predicting real decline in held-out patients (run 8, `fast` LTJMM):** the baseline subtype barely helps (AUC
-  0.551); predicting decline directly does better (0.625; 0.679 vs 0.759 with year 1). Every by-sex gap is
-  **inconclusive** (intervals about ±0.15).
+- **Predicting real decline in held-out patients (run 11, `light` LTJMM; run 8 with `fast` agrees within 0.004):**
+  the baseline subtype barely helps (AUC 0.551); predicting decline directly does better (0.625; 0.676 vs 0.759 with
+  year 1). Every by-sex gap is **inconclusive** (intervals about ±0.15).
 - **Power (synthetic simulations):** with about 105 women (24 rapid) the by-sex intervals are about ±0.15, wider than
   the ±0.10 margin, so "equal" cannot be reached; "inconclusive" is the expected answer at this sample size.
-- **Left (code ready):** paired subtype-vs-direct test and calibration (`rq2_prognosis --rescore`, seconds);
-  stability over patient bootstrap resamples (`stability_bootstrap`, 10-20 min). Optional: RQ2 with the `light`
-  LTJMM (~3.5 h).
+- **Left (code ready):** paired subtype-vs-direct test and calibration (`rq2_prognosis --rescore` on `rq2_light`,
+  seconds); stability over patient bootstrap resamples (`stability_bootstrap`, 10-20 min).
 
 ## RQ3: biomarkers by subtype × sex
 
@@ -85,4 +84,4 @@ gap: a few minutes of compute once the assays are checked).
 1. Make sure the runs from before 11 Nov (`rq1`, `rq2`, `rq4`) are in `$PPMI_RESULTS_DIR`, not `~/PPMI/results`.
 2. `rq3_biomarkers --list-tests`, check the assays, then RQ3 (closes the minimum deliverable).
 3. `bash scripts/run_remaining_analyses.sh` (about 1.5-2 h); log the results in `experiment_log.md` as runs 11 onward.
-4. Final report from runs 4, 8, 9 and the new runs. The `--long` reruns (ON/OFF, light RQ2) are optional.
+4. Final report from runs 4, 9, 11 (RQ2; run 8 as its robustness check) and the new runs. The `--long` ON/OFF rerun is optional.
