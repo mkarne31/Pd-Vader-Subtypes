@@ -1,0 +1,17 @@
+\paragraph{Problem and motivation.} Parkinson's disease (PD) progresses at very different rates across patients. Data-driven progression subtypes could improve prognosis and let clinical trials enrich for patients who are likely to decline quickly; \citet{hahnel2024} estimate that subtype enrichment could cut trial sample sizes by about 30--43\,\%. Men develop PD more often than women, and previous PPMI analyses report sex differences in some progression outcomes, such as patient-reported motor and non-motor burden, but not in others, such as OFF-medication motor scores and CSF and DaTscan biomarkers~\citep{picillo2022}. The biological basis of these differences is unclear~\citep{russillo2022}. Published subtyping results are pooled over both sexes, and in the PPMI de novo cohort about 65\,\% of patients are men~\citep{marek2018}, so a model can look reliable overall while working less well for women.
+
+\paragraph{Research questions.}
+\begin{enumerate}[label=\textbf{RQ\arabic*.}, leftmargin=*]
+  \item Can we reproduce the fast and slow progression subtypes of~\citet{hahnel2024} on PPMI?
+  \item Are the subtypes equally reliable for women and men, both in stability and in prediction from early visits, within a pre-set margin?
+  \item Do subtypes differ in biomarkers that were never model inputs, and do these differences depend on sex?
+  \item Do VaDER subtypes and rule-based clinical subtypes~\citep{fereshtehnejad2017} distribute women and men differently?
+\end{enumerate}
+
+\paragraph{Contributions.}
+\begin{enumerate}
+  \item An independent, tested reproduction of the LTJMM + VaDER pipeline (Python, Stan, PyTorch), judged against criteria fixed before the first run.
+  \item A by-sex reliability analysis with a pre-registered equivalence margin and patient-bootstrap intervals, and a leakage-free (cross-fitted) prognosis test.
+  \item Simulations showing which sex gaps a PPMI-sized cohort can and cannot detect.
+  \item A comparison with rule-based clinical subtypes and \todo{biomarker validation (RQ3)}, and \method, a sex-conditioned VaDER \todo{if run}.
+\end{enumerate}

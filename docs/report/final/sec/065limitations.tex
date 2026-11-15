@@ -1,0 +1,9 @@
+\begin{itemize}
+  \item \textbf{Power.} With 135 women, intervals for prediction gaps are wider than the $\pm 0.10$ margin, so equal reliability can never be shown and only large gaps can be shown to differ (\Cref{sec:power}).
+  \item \textbf{Boundary of the fast subtype.} Its size depends on VaDER's hyperparameters (39\,\% under the published settings, 15\,\% under searched settings); we report both rather than choose.
+  \item \textbf{Lightweight reproduction.} Published hyperparameters or a 24-setting search instead of the original 360-setting search, no XGBoost, a PyTorch VaDER that differs from the original TensorFlow code in minor architectural details, and PPMI only rather than three cohorts. The RQ2 test used shorter MCMC runs than the full fit.
+  \item \textbf{LTJMM adjusts for sex.} Sex is a covariate in the LTJMM, so part of any sex difference may be removed before VaDER sees the data.
+  \item \textbf{OFF-state Part~III only.} Visits with only an ON exam contribute no Part~III (15--30\,\% of annual visits from year~1).
+  \item \textbf{No ground truth.} Subtypes are model-derived and are judged by stability, prediction, biomarkers and agreement with clinical rules.
+  \item \textbf{Data version.} Results are specific to the 3~November~2026 PPMI cut (biospecimen and RBD tables downloaded 8--11~November), and the cohort is highly selected (mostly White, highly educated).
+\end{itemize}
