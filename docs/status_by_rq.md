@@ -44,8 +44,11 @@ Minimum deliverable (proposal): reproduced subtypes ✓, by-sex evaluation ✓, 
   year 1). Every by-sex gap is **inconclusive** (intervals about ±0.15).
 - **Power (synthetic simulations):** with about 105 women (24 rapid) the by-sex intervals are about ±0.15, wider than
   the ±0.10 margin, so "equal" cannot be reached; "inconclusive" is the expected answer at this sample size.
-- **Run 15 Nov (run 12), not yet written up:** paired subtype-vs-direct test and calibration (`rq2_prognosis
-  --rescore` on `rq2_light` and `rq2`); stability over patient bootstrap resamples (`stability_bootstrap_rq1/`).
+- **Paired test, calibration, risk (run 12a):** direct prediction beats the subtype (with year 1: 0.759 vs 0.676,
+  p = 0.009). For real decline women are not worse: 3 of 4 gaps favour women, all inconclusive. With year 1, women
+  predicted fast decline rapidly 3.8× as often as other women (men 2.1×).
+- **Bootstrap stability (run 12b):** 96.8 %; women slightly more stable than men (+0.019 [+0.002, +0.036]) → equal.
+  Fast share lower in women in all 200 resamples (−0.067 [−0.125, −0.034]).
 
 ## RQ3: biomarkers by subtype × sex
 
@@ -76,17 +79,20 @@ Minimum deliverable (proposal): reproduced subtypes ✓, by-sex evaluation ✓, 
 - **Verdict:** no sign that the method changes the sex pattern; both tilt toward men by the same amount (a moderate
   difference cannot be ruled out). The schemes agree weakly (ARI 0.03), but the VaDER-fast share rises from 25 % (mild)
   to 42 % (intermediate) to 59 % (diffuse malignant).
-- **Run 15 Nov (run 12), not yet written up:** why our split differs from Fereshtehnejad 2017's PPMI split
-  (53 / 35 / 12 %): the tie rule at the percentile cut-offs (`rq4_rule_based`, `tie_sensitivity` block).
+- **Tie sensitivity (run 19):** 41 patients sit exactly at a cut-off (mostly MoCA). Counting ties as mild gives
+  42 / 40 / 18 % (default 32 / 50 / 18 %; Fereshtehnejad 2017: 53 / 35 / 12 %), so ties explain about half of the gap
+  in the mild share; diffuse malignant cannot change with ties. The sex gap is identical under both rules, and the
+  rule-minus-VaDER gap is unchanged with run 16's labels (−0.011 [−0.132, +0.105]). RQ4 complete; left: the paper's
+  tie convention.
 
 ## Beyond the research questions
 
 | Item (proposal) | Status |
 |---|---|
-| GMM baseline on baseline features | run 15 Nov (run 12), not yet written up |
-| Real vs synthetic trajectories (generative quality) | run 15 Nov (run 12), not yet written up |
-| SexVaDER and sex-balanced sampling (stretch) | run 15 Nov (run 12), not yet written up |
-| Cohort table, time to treatment, LEDD by subtype × sex | run 15 Nov (run 12), not yet written up |
+| GMM baseline on baseline features | **done** (run 12e): no better than VaDER at baseline (0.546 vs 0.551); VaDER better with year 1 (0.676 vs 0.601, p = 0.007) |
+| Real vs synthetic trajectories (generative quality) | **done** (run 12d): whole cohort reproduced (AUC 0.55), subtypes and correlations not; no consistent disadvantage for women |
+| SexVaDER and sex-balanced sampling (stretch) | **done** (run 12c): SexVaDER ≈ VaDER (ARI 0.93); sex-balanced sampling changes the subtypes and narrows the women's AUC gap; all inconclusive |
+| Cohort table, time to treatment, LEDD by subtype × sex | **done** (run 12f) except LEDD (not in the download); fast women have shorter follow-up than fast men (5.2 vs 7.0 years) |
 | Power simulations | **done** (synthetic): [`sim_detectable_gap.md`](sim_detectable_gap.md), [`sim_power_extra.md`](sim_power_extra.md) |
 | Ablations, multimodal VaDER, Transformer encoder (stretch) | not started |
 | Midterm report | done (`docs/report/`) |
