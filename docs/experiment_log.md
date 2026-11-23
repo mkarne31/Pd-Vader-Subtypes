@@ -284,7 +284,7 @@ and a second machine reproduce RQ1 end to end).
 - **Prediction:** baseline AUC 0.672; baseline + year-1 AUC 0.714.
 - **Comparison:** run 3 (light, Vik): 166 / 236, AUC 0.676 / 0.721. Run 4 (full, citable): 158 / 244, AUC 0.685 / 0.728.
   Every metric within about 0.015 and the same verdict on all six criteria: RQ1 is robust to machine, OS and MCMC length.
-- **To check:** `rhat_ok` in `rq1_light/summary.json`.
+- - **LTJMM:** `rhat_ok` true.
 
 ## 17. RQ3 with VaDER labels from run 16, 23 Nov
 
