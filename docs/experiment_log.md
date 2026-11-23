@@ -20,6 +20,12 @@ live outside the repo in `$PPMI_RESULTS_DIR` (patient-level files; never commit)
 | 11 | finished 12 Nov (about 8.3 h) | RQ2 cross-fitted prognosis run, `light` LTJMM (main RQ2 result) | `rq2_light/` |
 | 12 | 15 Nov | `run_remaining_analyses.sh`: every follow-up analysis (RQ2 re-score, RQ4 ties, RQ3, Table 1, GMM, generative quality, bootstrap stability, SexVaDER) | one folder per step |
 | 13 | 15 Nov | RQ3 rerun with the assay pins (VaDER and rule-based labels); replaces the RQ3 folders of run 12 | `rq3_vader/`, `rq3_rule/` |
+| 14 | 15 Nov | RQ3 with rule-based labels on Maitreyee's laptop (08 Nov download), assay pins | `rq3_rule/` (Maitreyee) |
+| 15 | 22 Nov | CmdStan set up on Windows; `check_data`; `--quick` crash check (Maitreyee's laptop) | `rq1_quick/` (Maitreyee) |
+| 16 | 22–23 Nov (231 min) | Independent RQ1 light rerun on Maitreyee's laptop (RQ1 audit) | `rq1_light/` (Maitreyee) |
+| 17 | 23 Nov | RQ3 with VaDER labels from run 16 | `rq3_vader_light/` (Maitreyee) |
+| 18 | 23 Nov (346 min) | RQ1 ON/OFF Part III sensitivity, light LTJMM (`--keep-on-part3`) | `rq1_light_onpart3/` (Maitreyee) |
+| 19 | 23 Nov | RQ4 with VaDER labels from run 16, both tie rules | `rq4_light/`, `rq4_light_tiesmild/` (Maitreyee) |
 
 ---
 
@@ -212,8 +218,142 @@ Tested on made-up data. **First real run pending** — record it here as run 8.
 - **Not run:** the `--long` steps (RQ1 ON/OFF sensitivity; the light RQ2 rerun is run 11).
 - **RQ3 caveat:** these RQ3 steps chose each assay automatically. Maitreyee's assay pins (PR #4, `54b284f`) were
   merged after the script had finished, so run 13 replaces both RQ3 folders.
-- **Results:** not written up here yet. The aggregate `summary.json` files are in the team's shared Google Drive
-  folder (shared only with the three of us); patient-level files stay in `$PPMI_RESULTS_DIR`.
+- **Results:** written up below (23 Nov, from the `summary.json` files in the shared Drive folder). RQ3 is in runs
+  13, 14 and 17; the RQ4 tie sensitivity in run 19.
+
+### 12a. RQ2 re-score (`rq2_light/`, run 11's folds): paired tests, calibration, risk
+
+- **Outcome:** rapid = top quartile of annualised change in MDS-UPDRS II + III, baseline to the latest visit at 24–48
+  months (cut-off 6.0 points/year). 331 of 402 patients scored, 85 rapid (women 105 / 24, men 226 / 61).
+- **Pooled out-of-fold AUC (W / M; every by-sex gap inconclusive):**
+
+| Predictor | All | Women | Men | Gap W − M [95 % CI] |
+|---|---|---|---|---|
+| P(fast subtype), baseline | 0.551 | 0.580 | 0.535 | +0.045 [−0.112, +0.195] |
+| P(fast subtype), + year 1 | 0.676 | 0.728 | 0.652 | +0.077 [−0.073, +0.211] |
+| P(rapid) direct, baseline | 0.625 | 0.606 | 0.634 | −0.028 [−0.180, +0.127] |
+| P(rapid) direct, + year 1 | 0.759 | 0.825 | 0.727 | +0.097 [−0.047, +0.219] |
+
+- **Paired DeLong tests:** direct beats subtype-mediated at baseline (−0.074, p = 0.048; bootstrap
+  [−0.148, +0.000]) and with year 1 (−0.083, p = 0.009; bootstrap [−0.148, −0.020]). Significant in men
+  (p = 0.031, 0.039), not in women (p = 0.69, 0.13; 24 rapid women). Year 1 adds +0.124 (subtype) and +0.133 (direct),
+  both p < 0.001, in both sexes (women +0.149 and +0.219).
+- **Risk by predicted subtype (P(fast) ≥ 0.5):** baseline: rapid 28.6 % vs 23.4 %, risk ratio 1.22 (W 1.17, M 1.23).
+  With year 1: 39.7 % vs 15.9 %, risk ratio 2.50 (W 3.79: 41.5 % vs 10.9 %; M 2.13).
+- **Calibration (direct models; balanced class weights, so read the slope):** baseline slope 1.18 (W 0.59, M 1.46),
+  Brier 0.244; year 1 slope 0.90 (W 1.83, M 0.64), Brier 0.215. The by-sex slopes are noisy (21 women per bin).
+- **Folds:** train fast fraction 43–47 %; ARI vs RQ1 labels 0.73–0.86; every fold LTJMM `rhat_ok`.
+- **Reading:** the subtype is a weaker forecast of real decline than predicting decline directly. For real decline,
+  women are not worse than men: three of four gaps point the other way, all inconclusive. The lower women's AUC in
+  RQ1 (predicting the subtype itself) does not carry over to prognosis.
+
+### 12b. Stability over patient bootstrap resamples (`stability_bootstrap_rq1/`, `..._rq1_light_search/`)
+
+200 resamples; each a single VaDER fit compared with the RQ1 20-run consensus (LTJMM not refitted).
+
+| | K = 2 (run 4, Hähnel settings) | K = 3 (run 5 search: lr 0.01, batch 64) |
+|---|---|---|
+| Stability, all runs (W / M) | 96.8 % (98.0 / 96.1) | 86.5 % (88.1 / 85.7) |
+| Gap W − M [95 % CI] | +0.019 [+0.002, +0.036] → equal | +0.024 [−0.005, +0.053] → equal |
+| Out-of-bag gap | +0.020 [+0.003, +0.036] → equal | +0.024 [−0.005, +0.053] → equal |
+| Patients stable in ≥ 90 % of runs (W / M) | 90.8 % (95.6 / 88.4) | 58.5 % (63.7 / 55.8) |
+| ARI vs consensus, mean [2.5–97.5 %] | 0.88 [0.56, 0.98] | 0.65 [0.26, 0.95] |
+| Fast fraction, consensus (W / M) | 39.3 % (35.6 / 41.2) | 14.9 % (11.9 / 16.5) |
+| Fast fraction over runs [2.5–97.5 %] | 40.9 % [35.1, 52.0] | 14.7 % [4.2, 25.9] |
+| Fast share W − M over runs | −0.067 [−0.125, −0.034]; men higher in 100 % of runs | −0.032 [−0.058, +0.011]; men higher in 93 % |
+
+- **Reading:** under resampling, women are slightly *more* stable than men (interval excludes 0, well inside ±0.10).
+  The K = 3 solution has a Hähnel-sized fast group (15 %) but is much less stable (58 % vs 91 % of patients stable),
+  which supports run 5's explanation of the fast fraction.
+
+### 12c. SexVaDER vs VaDER (`sexvader/`)
+
+Four variants on the same input (run 4's LTJMM), K = 2, Hähnel's settings, 20 runs each. AUC = predicting the
+variant's own fast subtype (nested-CV logistic regression), pooled out-of-fold.
+
+| Variant | Fast W / M | ARI vs RQ1 | Stability gap | Baseline AUC W / M, gap [95 % CI] | Year-1 AUC W / M, gap [95 % CI] |
+|---|---|---|---|---|---|
+| plain | 35.6 / 41.2 % | 1.00 | +0.012 equal | 0.574 / 0.723, −0.149 [−0.273, −0.022] | 0.636 / 0.763, −0.127 [−0.245, −0.009] |
+| plain + balanced | 22.2 / 26.6 % | 0.51 | −0.006 equal | 0.618 / 0.706, −0.088 [−0.232, +0.058] | 0.694 / 0.720, −0.026 [−0.165, +0.111] |
+| SexVaDER | 37.0 / 43.1 % | 0.93 | +0.010 equal | 0.583 / 0.698, −0.115 [−0.236, +0.008] | 0.656 / 0.745, −0.088 [−0.209, +0.027] |
+| SexVaDER + balanced | 26.7 / 27.3 % | 0.57 | −0.006 equal | 0.603 / 0.701, −0.099 [−0.236, +0.034] | 0.629 / 0.723, −0.094 [−0.230, +0.042] |
+
+- **Reading:**
+  - Conditioning on sex alone barely changes the subtypes (ARI 0.93, 98 % same fast/slow). The gap narrows mostly
+    because men's AUC drops (0.723 → 0.698), not because women's rises (0.574 → 0.583).
+  - Sex-balanced sampling changes the subtypes (ARI ≈ 0.5), shrinks the fast group to 25–27 %, raises women's AUC
+    (baseline 0.618, year 1 0.694) and nearly closes the year-1 gap (−0.026). With SexVaDER + balanced, women and men
+    are equally often fast (26.7 vs 27.3 %).
+  - Every verdict stays inconclusive; stability is equal for all four.
+  - Caveat: each variant is scored on its own subtype, so these AUCs compare how predictable the subtypes are, not
+    prognosis. A claim that balancing helps women needs RQ2's held-out real-decline test on the balanced labels
+    (not run; `sexvader` does not save labels).
+  - For RQ3 and RQ4: SexVaDER (unbalanced) gives almost the same labels, so those results carry over.
+
+### 12d. Generative quality, VaDER vs SexVaDER (`generative_quality/`, `generative_quality_sexvader/`)
+
+5 models per variant, 1,000 synthetic patients each; 14 used columns (latent time × outcome). AUC real-vs-synthetic:
+0.5 = indistinguishable (compare real-vs-real ≈ 0.5). Mean over the 5 models (SD = training noise, not a CI).
+"Men matched" = men subsampled to the women's group size.
+
+| Group (with observation noise) | Plain: AUC real vs synth (W / M / M matched) | SexVaDER | Plain: mean abs SMD (W / M) | SexVaDER |
+|---|---|---|---|---|
+| All patients | 0.552 (0.536 / 0.585 / 0.566) | 0.560 (0.510 / 0.570 / 0.549) | 0.075 (0.072 / 0.107) | 0.057 (0.089 / 0.104) |
+| Slow subtype | 0.797 (0.827 / 0.750 / 0.728) | 0.802 (0.835 / 0.752 / 0.738) | 0.53 (0.70 / 0.43) | 0.55 (0.79 / 0.43) |
+| Fast subtype | 0.730 (0.690 / 0.731 / 0.714) | 0.722 (0.671 / 0.727 / 0.715) | 0.52 (0.51 / 0.54) | 0.50 (0.46 / 0.53) |
+
+- **Without noise (decoder mean):** synthetic patients are easy to tell apart (all patients AUC 0.95 plain, 0.98
+  SexVaDER) because the decoder mean has too little spread.
+- **Correlation structure:** mean absolute correlation difference about 0.43 (all patients) for both variants.
+- **Reading:** VaDER reproduces the cohort as a whole (AUC 0.55, SMD 0.07) but not each subtype's distribution
+  (SMD about 0.5, AUC 0.72–0.80) or the correlations between outcomes; a 1-dimensional latent space is a tight
+  bottleneck. By sex there is no consistent disadvantage for women: synthetic women are closer to real than men
+  overall and in the fast subtype, further in the slow subtype (SMD 0.70 vs 0.43; matched AUC +0.10). SexVaDER brings
+  synthetic women closer overall (AUC 0.510) and in the fast subtype, but further in the slow one; differences are
+  around the training noise (SD 0.01–0.08).
+
+### 12e. GMM baseline on baseline features (`baseline_gmm/`)
+
+Gaussian mixture, K = 2, on the six baseline scores (UPDRS I–III, PIGD, MoCA, SCOPA-AUT).
+
+- **Clusters:** 267 / 135. The "severe" cluster (135; W 42, M 93) is higher on every score (+0.6 to +1.0 SD) with lower
+  MoCA. BIC prefers K = 2 among 2–4 (K = 5 looks degenerate).
+- **By sex:** severe women 31.1 %, men 34.8 %, gap −0.037 [−0.130, +0.063]. Bootstrap stability 94 % in both
+  (gap +0.002, equal).
+- **Vs VaDER:** ARI 0.07: baseline severity and later progression are mostly different splits. A GMM on the LTJMM
+  scores agrees more (ARI 0.30; fast 27 % vs VaDER 39 %).
+- **Prognosis (same 331 / 85 as 12a):** GMM severe AUC 0.546 at baseline (W 0.542, M 0.548), 0.601 with year 1. Paired
+  tests: at baseline the GMM equals the VaDER subtype (0.546 vs 0.551, p = 0.80); with year 1 the VaDER subtype is
+  better (0.601 vs 0.676, p = 0.007); direct prediction beats the GMM (0.601 vs 0.754, p < 0.001).
+- **Reading:** at baseline VaDER's subtype is no better than a simple clustering of baseline scores (both near
+  chance); its advantage appears once year-1 data are used.
+
+### 12f. Table 1, time to treatment (`describe_fast/`, VaDER fast vs slow, run 4 labels)
+
+Median [IQR]; SMD = standardised difference women − men within the subtype.
+
+| | Slow (244) | Fast (158) | Fast women (48) | Fast men (110) |
+|---|---|---|---|---|
+| Women | 35.7 % | 30.4 % | | |
+| Age at baseline | 61.1 [53.6, 67.9] | 65.1 [57.1, 70.6] | 62.0 [54.4, 69.6] | 66.1 [59.6, 70.6] (SMD −0.38) |
+| Years diagnosis to baseline | 0.3 [0.2, 0.7] | 0.3 [0.2, 0.6] | 0.3 | 0.3 |
+| H&Y stage 2 | 54.1 % | 59.5 % | 56.2 % | 60.9 % |
+| UPDRS I | 4 [2, 6] | 6 [4, 9] | 6 | 6 |
+| UPDRS II | 4 [2, 7] | 6 [4, 10] | 5.5 | 6.5 |
+| UPDRS III | 19 [14, 25] | 21 [15, 28] | 18.5 | 21 (SMD −0.24) |
+| MoCA | 28 [26, 29] | 27 [25, 29] | 28 | 27 (SMD +0.37) |
+| SCOPA-AUT | 7 [4, 11] | 10 [7, 15] | 9 | 11 (SMD −0.40) |
+| Visits with data | 14 [12, 15] | 13 [10, 15] | 12 [9, 14] | 13 [11, 15] (SMD −0.35) |
+| Follow-up (years) | 7.0 [6.0, 8.0] | 6.1 [4.1, 7.9] | 5.2 [3.3, 7.0] | 7.0 [4.9, 8.0] (SMD −0.48) |
+| Median years to treatment | 1.6 | 1.4 | 1.4 | 1.4 |
+
+- **Treatment start (Kaplan-Meier, log-rank):** fast patients start earlier (p = 0.011; women p = 0.15, men p = 0.041);
+  no difference between women and men overall or within either subtype (p ≥ 0.78).
+- **Not available:** baseline UPDRS IV (no patient has it: untreated at baseline); LEDD (table not in the download).
+- **Reading:** fast patients are older and worse at baseline on non-motor scores (UPDRS I, SCOPA-AUT) more than on
+  motor ones. Fast women are younger, less impaired and have **shorter follow-up** than fast men (5.2 vs 7.0 years;
+  12 vs 13 visits). Less follow-up for fast women is a limitation for every by-sex comparison of trajectories.
+
 
 ## 13. RQ3 with the assay pins — 15 Nov
 
@@ -225,9 +365,140 @@ python -m src.pipelines.rq3_biomarkers --labels vader --subtypes .../rq1/subtype
 python -m src.pipelines.rq3_biomarkers --labels rule --subtypes .../rq4/rule_subtypes.csv --out .../rq3_rule
 ```
 
-- **Results:** not written up here yet; `summary.json` files in the shared Google Drive folder, as for run 12.
-- **To check:** the chosen assay and patient count for each marker in `rq3_vader/summary.json`. The pins come from
-  the assay check on Maitreyee's 08 Nov download; ours is the 11 Nov biospecimen file.
+- **`rq3_rule/`:** identical to run 14 (differences only in the 13th–15th decimal), so the rule-based RQ3 is
+  confirmed on two machines; results in run 14.
+- **`rq3_vader/`:** not in the shared Drive folder as of 23 Nov (to upload). Until then run 17 (labels from run 16,
+  which differ from run 4's by a few patients) stands in for it.
+
+## 14. RQ3 with rule-based labels (Maitreyee's laptop), 15 Nov
+
+`python -m src.pipelines.rq3_biomarkers --labels rule` on branch `rq3-assay-pins`, 08 Nov download.
+
+- **Contrast:** rule-based diffuse malignant (1) vs the rest (0); 399 of 402 labelled. Models adjust for age and years
+  since diagnosis at baseline. Effects: Aβ42 as a difference in pg/mL; other markers as a ratio (log scale);
+  SAA as an odds ratio. q = BH-FDR within the family (primary / exploratory).
+- **Checks:** every marker has n, no skips; assays as pinned (CSF 125, CSF NfL 152, serum NfL 144, plasma NfL/GFAP 283,
+  plasma p-tau217 276, SAA 155); 0 patients dropped by QC; censored rows counted (p-tau 36, t-tau 12, p-tau217 26).
+- **Cell sizes:** diffuse malignant women 14–17 per marker (9 for CSF NfL); diffuse malignant men 44–51.
+
+| Marker (family) | n | Overall [95 % CI] | p | q | Interaction (W vs M) p |
+|---|---|---|---|---|---|
+| CSF Aβ42 (primary) | 383 | −34.1 [−142.8, +74.5] | 0.537 | 0.626 | 0.581 |
+| CSF p-tau | 387 | 0.95 [0.87, 1.04] | 0.280 | 0.391 | 0.478 |
+| CSF t-tau | 387 | 0.98 [0.90, 1.07] | 0.676 | 0.676 | 0.405 |
+| CSF NfL | 209 | 1.13 [0.98, 1.31] | 0.099 | 0.232 | 0.780 |
+| Serum NfL | 366 | 1.14 [1.03, 1.25] | 0.008 | 0.058 | 0.574 |
+| Plasma NfL | 359 | 1.10 [1.00, 1.20] | 0.046 | 0.162 | 0.829 |
+| SAA positive (OR) | 341 | 0.56 [0.23, 1.36] | 0.203 | 0.354 | 0.889 |
+| Plasma GFAP (exploratory) | 359 | 1.08 [0.96, 1.22] | 0.187 | 0.374 | 0.459 |
+| Plasma p-tau217 (exploratory) | 339 | 1.04 [0.92, 1.18] | 0.483 | 0.483 | 0.059 |
+
+- **Reading:** nothing passes FDR. NfL is higher in diffuse malignant in all three sample types (10–14 %; serum
+  q = 0.058), consistent with the rule-based subtype being defined partly by baseline severity. Serum NfL is nominally
+  significant in men (1.16, p = 0.011) but not in women (1.09 [0.91, 1.30]); the interaction is null, so this is a
+  precision difference (17 diffuse malignant women), not evidence of a sex difference. SAA positivity 87 % vs 93 % in
+  both sexes. Plasma p-tau217 is 1.27 [1.00, 1.61] in women (p = 0.048), interaction p = 0.059, q = 0.119:
+  exploratory and nominal only. All primary interactions q = 0.889.
+- **To do:** compare with run 13's `rq3_rule/` (Vik's machine, 11 Nov biospecimen file); they should match.
+
+## 15. Windows setup, `check_data`, `--quick` (Maitreyee's laptop), 22 Nov
+
+- **CmdStan on Windows (Git Bash, Python 3.14):** `python -m cmdstanpy.install_cmdstan --compiler --cores 4`
+  installs CmdStan and RTools40, but `mingw32-make` is not on PATH, so the LTJMM fit test fails with
+  `[WinError 2] The system cannot find the file specified`. Fix (also added to `~/.bashrc`):
+  `export PATH="$HOME/.cmdstan/RTools40/mingw64/bin:$HOME/.cmdstan/RTools40/usr/bin:$PATH"`.
+  Then `python -m pytest tests/test_ltjmm.py -k fit`: 2 passed (93 s; the first Stan compile is silent for minutes).
+- **`check_data`:** all files and columns found; cohort matches the 402-patient cohort.
+- **`--quick`:** finished without errors.
+
+## 16. Independent RQ1 light rerun (Maitreyee's laptop), 22–23 Nov (231 min)
+
+`python -m src.pipelines.rq1_reproduce --ltjmm light` on `main`, 08 Nov download. Purpose: RQ1 audit (a second person
+and a second machine reproduce RQ1 end to end).
+
+- **Subtypes:** 163 fast / 239 slow (40.5 %); men 69.3 % of fast vs 64.4 % of slow; fast faster on 7/7 outcomes.
+- **Prediction:** baseline AUC 0.672; baseline + year-1 AUC 0.714.
+- **Comparison:** run 3 (light, Vik): 166 / 236, AUC 0.676 / 0.721. Run 4 (full, citable): 158 / 244, AUC 0.685 / 0.728.
+  Every metric within about 0.015 and the same verdict on all six criteria: RQ1 is robust to machine, OS and MCMC length.
+- **LTJMM:** `rhat_ok` true.
+
+## 17. RQ3 with VaDER labels from run 16, 23 Nov
+
+`python -m src.pipelines.rq3_biomarkers --labels vader --subtypes ~/PPMI/results/rq1_light/subtypes.csv --out ~/PPMI/results/rq3_vader_light`
+
+- **Contrast:** VaDER fast (1) vs slow (0), labels from run 16 (light). The main RQ3 result should use run 13's
+  `rq3_vader/` (labels from run 4); this run is the cross-check until that file is compared.
+- **Checks:** same assays, censoring and QC counts as run 14.
+- **Cell sizes:** fast women 35–46 per marker (24 for CSF NfL); fast men 89–106. Much larger than the rule-based
+  diffuse malignant cells (run 14).
+
+| Marker (family) | n | Overall [95 % CI] | p | q | In men | In women | Interaction [95 % CI], p, q |
+|---|---|---|---|---|---|---|---|
+| CSF Aβ42 (primary) | 385 | −68.8 [−153.2, +15.6] | 0.110 | 0.384 | −33.1, p 0.53 | −143.9 [−292.3, +4.5], p 0.057 | −110.8 [−291.0, +69.4], 0.227, 0.689 |
+| CSF p-tau | 390 | 1.01 [0.95, 1.09] | 0.705 | 0.912 | 1.00 | 1.05 | 1.05 [0.91, 1.22], 0.513, 0.689 |
+| CSF t-tau | 390 | 1.00 [0.94, 1.07] | 0.918 | 0.918 | 0.99 | 1.03 | 1.04 [0.90, 1.20], 0.591, 0.689 |
+| CSF NfL | 210 | 1.03 [0.92, 1.15] | 0.638 | 0.912 | 1.01 | 1.07 | 1.07 [0.84, 1.36], 0.591, 0.689 |
+| Serum NfL | 369 | 1.05 [0.98, 1.13] | 0.188 | 0.438 | 1.07 | 1.02 | 0.95 [0.81, 1.12], 0.548, 0.689 |
+| Plasma NfL | 361 | 1.01 [0.94, 1.09] | 0.782 | 0.912 | 1.02 | 1.00 | 0.98 [0.84, 1.15], 0.817, 0.817 |
+| SAA positive (OR) | 343 | 0.40 [0.18, 0.89] | 0.025 | 0.176 | 0.63 [0.24, 1.65], p 0.35 | 0.13 [0.03, 0.69], p 0.016 | 0.21 [0.03, 1.41], 0.108, 0.689 |
+| Plasma GFAP (exploratory) | 361 | 1.05 [0.95, 1.15] | 0.335 | 0.335 | 1.01 | 1.11 | 1.10 [0.90, 1.33], 0.342, 0.677 |
+| Plasma p-tau217 (exploratory) | 341 | **1.14 [1.04, 1.26]** | 0.006 | **0.012** | 1.13 [1.01, 1.26], p 0.041 | 1.18 [0.99, 1.39], p 0.059 | 1.04 [0.85, 1.28], 0.677, 0.677 |
+
+- **SAA positivity:** slow men 93.4 % (n 137), slow women 97.4 % (76), fast men 88.9 % (90), fast women 82.5 % (40).
+- **Reading:**
+  - Plasma p-tau217 is 14 % higher in fast than slow (q = 0.012, exploratory family), similar in both sexes: the only
+    result that survives FDR. Suggests more Alzheimer-type co-pathology in fast progressors.
+  - SAA: fast patients are less often SAA-positive (OR 0.40, p = 0.025, q = 0.18), mostly in women (82.5 % vs 97.4 %).
+    Matches the power simulation (for SAA only a large drop among fast women is detectable), but rests on about 7 vs
+    2 SAA-negative women, so fragile. Same direction in the rule-based run (87 % vs 93 %).
+  - CSF Aβ42 lower in fast women (−144 pg/mL, p = 0.057); trend only, fits the co-pathology reading.
+  - NfL: no difference with VaDER labels, unlike the rule-based run. VaDER groups patients by speed of decline; the
+    rule-based subtype partly by baseline severity. NfL seems to track severity rather than speed.
+  - No subtype × sex interaction passes FDR (all q ≥ 0.68).
+
+## 18. RQ1 ON/OFF Part III sensitivity (Maitreyee's laptop), 23 Nov (346 min)
+
+`python -m src.pipelines.rq1_reproduce --ltjmm light --keep-on-part3`
+
+- **Purpose:** by default Part III is dropped at visits with only an ON-medication exam. This run uses the ON exam
+  there instead, to test whether dropping those visits explains the large fast subtype.
+- **LTJMM:** R-hat 1.014 (all), population 1.006; 0 divergences; `rhat_ok` true.
+- **K:** K = 2 (PS 0.720 vs null 0.503).
+- **Subtypes:** 157 fast / 245 slow (39.1 %); women 34.8 % fast, men 41.2 %; men 70.1 % of fast vs 64.1 % of slow;
+  7/7 outcomes.
+- **Prediction:** baseline AUC 0.691 ± 0.058 (pooled 0.686); + year 1 0.733 ± 0.052 (pooled 0.727).
+- **By sex:** stability 98.6 % vs 97.4 %, gap +0.013 [−0.006, +0.029] → equal; baseline AUC W 0.585 / M 0.732, gap
+  −0.147 [−0.272, −0.023] → inconclusive; year 1 W 0.641 / M 0.764, gap −0.123 [−0.245, −0.003] → inconclusive.
+- **Conclusion:** ON/OFF handling does not explain the large fast subtype (39.1 % vs 40.5 % in run 16; run 4: 39 %).
+  Every RQ1 criterion and by-sex verdict is unchanged. The fast fraction is robust to MCMC length, machine and ON/OFF
+  handling (39–41 %).
+
+## 19. RQ4 with VaDER labels from run 16, both tie rules, 23 Nov
+
+```
+python -m src.pipelines.rq4_rule_based --vader ~/PPMI/results/rq1_light/subtypes.csv --out ~/PPMI/results/rq4_light
+python -m src.pipelines.rq4_rule_based --vader ~/PPMI/results/rq1_light/subtypes.csv --out ~/PPMI/results/rq4_light_tiesmild --ties mild
+```
+
+- **Data:** 08 Nov download. 399 of 402 classified (missing baseline: motor 1, RBDSQ 3, SCOPA-AUT 3). Cut-offs:
+  motor 33, MoCA 26, RBDSQ 6, SCOPA-AUT 12.
+- **Patients exactly at a cut-off:** MoCA 47, RBDSQ 24, SCOPA-AUT 23, motor 13. The tie rule moves 41 patients.
+
+| Split | Mild | Intermediate | Diffuse malignant |
+|---|---|---|---|
+| Ties counted as intermediate (default) | 32.1 % | 50.4 % | 17.5 % |
+| Ties counted as mild | 42.4 % | 40.1 % | 17.5 % |
+| Fereshtehnejad et al. 2017, PPMI (n = 421) | 53.0 % | 34.7 % | 12.4 % |
+
+- **Tie rule:** explains about half of the gap in the mild share. Diffuse malignant needs scores above a cut-off, so
+  ties never change it. The rest of the gap likely comes from the cohort (402 vs 421, data version) and percentile
+  cut-offs computed on a different set of patients.
+- **By sex:** diffuse malignant women 13.5 %, men 19.5 %, gap −0.060 [−0.135, +0.015], identical under both rules.
+- **Vs VaDER (run 16 labels):** fast women 37.6 %, men 42.5 %, gap −0.049 [−0.150, +0.053]; rule minus VaDER gap
+  −0.011 [−0.132, +0.105] (run 9: −0.008 [−0.132, +0.113]). VaDER-fast share by rule subtype: default 26 / 44 / 60 %
+  (ARI 0.030; run 9: 25 / 42 / 59 %, ARI 0.029); ties as mild 28 / 46 / 60 % (ARI 0.047).
+- **Conclusion:** RQ4 holds under both tie rules and with either set of VaDER labels. RQ4 complete. Left: check which
+  tie convention Fereshtehnejad 2017 uses and make it the main split.
 
 ---
 
@@ -244,6 +515,19 @@ python -m src.pipelines.rq3_biomarkers --labels rule --subtypes .../rq4/rule_sub
    year 1). By sex everything is inconclusive (about ±0.15).
 6. RQ4 (run 9): rule-based and VaDER subtypes agree only weakly but tilt toward men by the same amount (difference
    −0.008 [−0.132, +0.113]).
+
+## Next (as of 23 Nov)
+
+- Run 18 done: ON/OFF handling does not explain the fast fraction (39.1 % vs 40.5 %). The bootstrap run (12b) supports
+  the remaining explanation: a Hähnel-sized fast group exists only in a much less stable K = 3 solution.
+- Run 13's `rq3_rule/` matches run 14. Vik to upload run 13's `rq3_vader/summary.json` and compare with run 17.
+- Run 12 written up (12a–12f). Optional extension: save the sex-balanced variants' labels and rerun RQ2 prognosis,
+  RQ3 and RQ4 on them (12c).
+- RQ1 audit, still open: check every "VERIFY" item in `src/data/ppmi_config.py` against the PPMI data dictionary
+  (visit months, SEX coding, the 101 code, SCOPA code 9, ON/OFF page names); check the cohort rules against Hähnel's
+  Methods (diagnosis window). Note: dropping `max_visit_date` adds visits, not patients; the patients are set by the
+  2010–2013 baseline window.
+- Write up run 12 here and in `status_by_rq.md`; fill the report `\todo`s.
 
 ## Next (as of 15 Nov)
 
