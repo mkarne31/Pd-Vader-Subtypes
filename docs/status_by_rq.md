@@ -49,7 +49,14 @@ Minimum deliverable (proposal): reproduced subtypes ✓, by-sex evaluation ✓, 
 
 ## RQ3: biomarkers by subtype × sex
 
-- **Status:** run 15 Nov with Maitreyee's assay pins (run 13: VaDER and rule-based labels), not yet written up.
+- **Status:** run with the assay pins (run 13 on Vik's machine; runs 14 and 17 on Maitreyee's, written up in
+  `experiment_log.md`). Run 13's numbers still to be compared and used in the report.
+- **Result (run 17, VaDER fast vs slow; run 14 rule-based as secondary):** plasma p-tau217 is 14 % higher in fast
+  patients (1.14 [1.04, 1.26], q = 0.012, exploratory family), similar in both sexes. SAA: fast patients less often
+  positive (OR 0.40 [0.18, 0.89], p = 0.025, q = 0.18), mostly in women (82.5 % vs 97.4 %; about 7 vs 2 negative women).
+  Aβ42 lower in fast women (trend, p = 0.057). NfL: no VaDER difference, but higher in rule-based diffuse malignant
+  in all three sample types (serum 1.14, q = 0.058). No subtype × sex interaction passes FDR with either labelling.
+  Fast women per marker: 35–46 (VaDER) vs 14–17 (rule-based).
   The assay check (run 10) had shown the old patterns would have averaged ABeta40 with ABeta42, two p-tau panels,
   and plasma with serum NfL, and used SAA from any sample type.
 - **Fixed in code:** one assay per marker (full-name match; largest baseline group, alternatives listed), SAA from CSF
@@ -59,7 +66,7 @@ Minimum deliverable (proposal): reproduced subtypes ✓, by-sex evaluation ✓, 
   about 0.6-0.8 SD; for SAA (about 88 % positive) only a large drop among fast women.
 - **Assay pins (PR #4):** CSF Aβ42, p-tau and t-tau from PROJECTID 125; plasma NfL and GFAP from the
   "Average (pg/ml)" rows; no QC exclusion (the only lab QC flags belong to assays RQ3 does not use).
-- **Left:** check each marker's chosen assay and patient count in `rq3_vader/summary.json`, then write up.
+- **Left:** compare runs 14 and 17 with run 13 (assays and counts already checked on runs 14 and 17); report text.
 
 ## RQ4: VaDER vs rule-based subtypes by sex
 

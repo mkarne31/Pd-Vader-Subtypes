@@ -20,6 +20,11 @@ live outside the repo in `$PPMI_RESULTS_DIR` (patient-level files; never commit)
 | 11 | finished 12 Nov (about 8.3 h) | RQ2 cross-fitted prognosis run, `light` LTJMM (main RQ2 result) | `rq2_light/` |
 | 12 | 15 Nov | `run_remaining_analyses.sh`: every follow-up analysis (RQ2 re-score, RQ4 ties, RQ3, Table 1, GMM, generative quality, bootstrap stability, SexVaDER) | one folder per step |
 | 13 | 15 Nov | RQ3 rerun with the assay pins (VaDER and rule-based labels); replaces the RQ3 folders of run 12 | `rq3_vader/`, `rq3_rule/` |
+| 14 | 15 Nov | RQ3 with rule-based labels on Maitreyee's laptop (08 Nov download), assay pins | `rq3_rule/` (Maitreyee) |
+| 15 | 22 Nov | CmdStan set up on Windows; `check_data`; `--quick` crash check (Maitreyee's laptop) | `rq1_quick/` (Maitreyee) |
+| 16 | 22–23 Nov (231 min) | Independent RQ1 light rerun on Maitreyee's laptop (RQ1 audit) | `rq1_light/` (Maitreyee) |
+| 17 | 23 Nov | RQ3 with VaDER labels from run 16 | `rq3_vader_light/` (Maitreyee) |
+| 18 | 23 Nov, running | RQ1 ON/OFF Part III sensitivity, light LTJMM (`--keep-on-part3`) | `rq1_light_onpart3/` (Maitreyee) |
 
 ---
 
@@ -229,6 +234,92 @@ python -m src.pipelines.rq3_biomarkers --labels rule --subtypes .../rq4/rule_sub
 - **To check:** the chosen assay and patient count for each marker in `rq3_vader/summary.json`. The pins come from
   the assay check on Maitreyee's 08 Nov download; ours is the 11 Nov biospecimen file.
 
+## 14. RQ3 with rule-based labels (Maitreyee's laptop), 15 Nov
+
+`python -m src.pipelines.rq3_biomarkers --labels rule` on branch `rq3-assay-pins`, 08 Nov download.
+
+- **Contrast:** rule-based diffuse malignant (1) vs the rest (0); 399 of 402 labelled. Models adjust for age and years
+  since diagnosis at baseline. Effects: Aβ42 as a difference in pg/mL; other markers as a ratio (log scale);
+  SAA as an odds ratio. q = BH-FDR within the family (primary / exploratory).
+- **Checks:** every marker has n, no skips; assays as pinned (CSF 125, CSF NfL 152, serum NfL 144, plasma NfL/GFAP 283,
+  plasma p-tau217 276, SAA 155); 0 patients dropped by QC; censored rows counted (p-tau 36, t-tau 12, p-tau217 26).
+- **Cell sizes:** diffuse malignant women 14–17 per marker (9 for CSF NfL); diffuse malignant men 44–51.
+
+| Marker (family) | n | Overall [95 % CI] | p | q | Interaction (W vs M) p |
+|---|---|---|---|---|---|
+| CSF Aβ42 (primary) | 383 | −34.1 [−142.8, +74.5] | 0.537 | 0.626 | 0.581 |
+| CSF p-tau | 387 | 0.95 [0.87, 1.04] | 0.280 | 0.391 | 0.478 |
+| CSF t-tau | 387 | 0.98 [0.90, 1.07] | 0.676 | 0.676 | 0.405 |
+| CSF NfL | 209 | 1.13 [0.98, 1.31] | 0.099 | 0.232 | 0.780 |
+| Serum NfL | 366 | 1.14 [1.03, 1.25] | 0.008 | 0.058 | 0.574 |
+| Plasma NfL | 359 | 1.10 [1.00, 1.20] | 0.046 | 0.162 | 0.829 |
+| SAA positive (OR) | 341 | 0.56 [0.23, 1.36] | 0.203 | 0.354 | 0.889 |
+| Plasma GFAP (exploratory) | 359 | 1.08 [0.96, 1.22] | 0.187 | 0.374 | 0.459 |
+| Plasma p-tau217 (exploratory) | 339 | 1.04 [0.92, 1.18] | 0.483 | 0.483 | 0.059 |
+
+- **Reading:** nothing passes FDR. NfL is higher in diffuse malignant in all three sample types (10–14 %; serum
+  q = 0.058), consistent with the rule-based subtype being defined partly by baseline severity. Serum NfL is nominally
+  significant in men (1.16, p = 0.011) but not in women (1.09 [0.91, 1.30]); the interaction is null, so this is a
+  precision difference (17 diffuse malignant women), not evidence of a sex difference. SAA positivity 87 % vs 93 % in
+  both sexes. Plasma p-tau217 is 1.27 [1.00, 1.61] in women (p = 0.048), interaction p = 0.059, q = 0.119:
+  exploratory and nominal only. All primary interactions q = 0.889.
+- **To do:** compare with run 13's `rq3_rule/` (Vik's machine, 11 Nov biospecimen file); they should match.
+
+## 15. Windows setup, `check_data`, `--quick` (Maitreyee's laptop), 22 Nov
+
+- **CmdStan on Windows (Git Bash, Python 3.14):** `python -m cmdstanpy.install_cmdstan --compiler --cores 4`
+  installs CmdStan and RTools40, but `mingw32-make` is not on PATH, so the LTJMM fit test fails with
+  `[WinError 2] The system cannot find the file specified`. Fix (also added to `~/.bashrc`):
+  `export PATH="$HOME/.cmdstan/RTools40/mingw64/bin:$HOME/.cmdstan/RTools40/usr/bin:$PATH"`.
+  Then `python -m pytest tests/test_ltjmm.py -k fit`: 2 passed (93 s; the first Stan compile is silent for minutes).
+- **`check_data`:** all files and columns found; cohort matches the 402-patient cohort.
+- **`--quick`:** finished without errors.
+
+## 16. Independent RQ1 light rerun (Maitreyee's laptop), 22–23 Nov (231 min)
+
+`python -m src.pipelines.rq1_reproduce --ltjmm light` on `main`, 08 Nov download. Purpose: RQ1 audit (a second person
+and a second machine reproduce RQ1 end to end).
+
+- **Subtypes:** 163 fast / 239 slow (40.5 %); men 69.3 % of fast vs 64.4 % of slow; fast faster on 7/7 outcomes.
+- **Prediction:** baseline AUC 0.672; baseline + year-1 AUC 0.714.
+- **Comparison:** run 3 (light, Vik): 166 / 236, AUC 0.676 / 0.721. Run 4 (full, citable): 158 / 244, AUC 0.685 / 0.728.
+  Every metric within about 0.015 and the same verdict on all six criteria: RQ1 is robust to machine, OS and MCMC length.
+- **To check:** `rhat_ok` in `rq1_light/summary.json`.
+
+## 17. RQ3 with VaDER labels from run 16, 23 Nov
+
+`python -m src.pipelines.rq3_biomarkers --labels vader --subtypes ~/PPMI/results/rq1_light/subtypes.csv --out ~/PPMI/results/rq3_vader_light`
+
+- **Contrast:** VaDER fast (1) vs slow (0), labels from run 16 (light). The main RQ3 result should use run 13's
+  `rq3_vader/` (labels from run 4); this run is the cross-check until that file is compared.
+- **Checks:** same assays, censoring and QC counts as run 14.
+- **Cell sizes:** fast women 35–46 per marker (24 for CSF NfL); fast men 89–106. Much larger than the rule-based
+  diffuse malignant cells (run 14).
+
+| Marker (family) | n | Overall [95 % CI] | p | q | In men | In women | Interaction [95 % CI], p, q |
+|---|---|---|---|---|---|---|---|
+| CSF Aβ42 (primary) | 385 | −68.8 [−153.2, +15.6] | 0.110 | 0.384 | −33.1, p 0.53 | −143.9 [−292.3, +4.5], p 0.057 | −110.8 [−291.0, +69.4], 0.227, 0.689 |
+| CSF p-tau | 390 | 1.01 [0.95, 1.09] | 0.705 | 0.912 | 1.00 | 1.05 | 1.05 [0.91, 1.22], 0.513, 0.689 |
+| CSF t-tau | 390 | 1.00 [0.94, 1.07] | 0.918 | 0.918 | 0.99 | 1.03 | 1.04 [0.90, 1.20], 0.591, 0.689 |
+| CSF NfL | 210 | 1.03 [0.92, 1.15] | 0.638 | 0.912 | 1.01 | 1.07 | 1.07 [0.84, 1.36], 0.591, 0.689 |
+| Serum NfL | 369 | 1.05 [0.98, 1.13] | 0.188 | 0.438 | 1.07 | 1.02 | 0.95 [0.81, 1.12], 0.548, 0.689 |
+| Plasma NfL | 361 | 1.01 [0.94, 1.09] | 0.782 | 0.912 | 1.02 | 1.00 | 0.98 [0.84, 1.15], 0.817, 0.817 |
+| SAA positive (OR) | 343 | 0.40 [0.18, 0.89] | 0.025 | 0.176 | 0.63 [0.24, 1.65], p 0.35 | 0.13 [0.03, 0.69], p 0.016 | 0.21 [0.03, 1.41], 0.108, 0.689 |
+| Plasma GFAP (exploratory) | 361 | 1.05 [0.95, 1.15] | 0.335 | 0.335 | 1.01 | 1.11 | 1.10 [0.90, 1.33], 0.342, 0.677 |
+| Plasma p-tau217 (exploratory) | 341 | **1.14 [1.04, 1.26]** | 0.006 | **0.012** | 1.13 [1.01, 1.26], p 0.041 | 1.18 [0.99, 1.39], p 0.059 | 1.04 [0.85, 1.28], 0.677, 0.677 |
+
+- **SAA positivity:** slow men 93.4 % (n 137), slow women 97.4 % (76), fast men 88.9 % (90), fast women 82.5 % (40).
+- **Reading:**
+  - Plasma p-tau217 is 14 % higher in fast than slow (q = 0.012, exploratory family), similar in both sexes: the only
+    result that survives FDR. Suggests more Alzheimer-type co-pathology in fast progressors.
+  - SAA: fast patients are less often SAA-positive (OR 0.40, p = 0.025, q = 0.18), mostly in women (82.5 % vs 97.4 %).
+    Matches the power simulation (for SAA only a large drop among fast women is detectable), but rests on about 7 vs
+    2 SAA-negative women, so fragile. Same direction in the rule-based run (87 % vs 93 %).
+  - CSF Aβ42 lower in fast women (−144 pg/mL, p = 0.057); trend only, fits the co-pathology reading.
+  - NfL: no difference with VaDER labels, unlike the rule-based run. VaDER groups patients by speed of decline; the
+    rule-based subtype partly by baseline severity. NfL seems to track severity rather than speed.
+  - No subtype × sex interaction passes FDR (all q ≥ 0.68).
+
 ---
 
 ## Summary of what the runs established
@@ -244,6 +335,17 @@ python -m src.pipelines.rq3_biomarkers --labels rule --subtypes .../rq4/rule_sub
    year 1). By sex everything is inconclusive (about ±0.15).
 6. RQ4 (run 9): rule-based and VaDER subtypes agree only weakly but tilt toward men by the same amount (difference
    −0.008 [−0.132, +0.113]).
+
+## Next (as of 23 Nov)
+
+- Run 18 (ON/OFF Part III sensitivity) is running: compare its fast fraction with run 16's 40.5 %. A large drop would
+  explain most of the gap to Hähnel's 18 %.
+- Compare run 17 with run 13's `rq3_vader/` and run 14 with run 13's `rq3_rule/`; use run 13 in the report.
+- RQ1 audit, still open: check every "VERIFY" item in `src/data/ppmi_config.py` against the PPMI data dictionary
+  (visit months, SEX coding, the 101 code, SCOPA code 9, ON/OFF page names); check the cohort rules against Hähnel's
+  Methods (diagnosis window). Note: dropping `max_visit_date` adds visits, not patients; the patients are set by the
+  2010–2013 baseline window.
+- Write up run 12 here and in `status_by_rq.md`; fill the report `\todo`s.
 
 ## Next (as of 15 Nov)
 
