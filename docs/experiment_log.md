@@ -27,6 +27,7 @@ live outside the repo in `$PPMI_RESULTS_DIR` (patient-level files; never commit)
 | 18 | 23 Nov (346 min) | RQ1 ON/OFF Part III sensitivity, light LTJMM (`--keep-on-part3`) | `rq1_light_onpart3/` (Maitreyee) |
 | 19 | 23 Nov | RQ4 with VaDER labels from run 16, both tie rules | `rq4_light/`, `rq4_light_tiesmild/` (Maitreyee) |
 | 20 | 23 Nov | SexVaDER vs VaDER (4 variants) on run 16's LTJMM fit | `sexvader_light/` (Maitreyee) |
+| 21 | 23–24 Nov (608 min) | RQ1 on the expanded cohort (PPMI 2.0 added, genetic enrollees excluded; PR #6), light LTJMM | `rq1_light_expanded/` (Maitreyee) |
 
 ---
 
@@ -522,6 +523,44 @@ Same four variants as run 12c, on run 16's light LTJMM fit and labels. Run 12c v
 - **Does not replicate:** the small narrowing with SexVaDER alone (here −0.134 → −0.128; men's AUC 0.707 → 0.704).
 - **Conclusion:** conditioning on sex has no effect; sex-balanced sampling is what helps women, on two machines and
   two LTJMM fits. Same caveat as 12c: each variant is scored on its own subtype, not on real decline.
+
+## 21. RQ1 on the expanded cohort (Maitreyee's laptop), 23–24 Nov (608 min)
+
+Branch `mak/expanded-cohort` (PR #6): `export PPMI_COHORT=expanded`, then
+`python -m src.pipelines.rq1_reproduce --ltjmm light`.
+
+- **Why:** the by-sex verdicts were inconclusive because of the number of women (power simulation: about 2.25× as
+  many needed). A quick feasibility run (`rq1_quick_ppmi2`, 22 Nov) showed that widening the enrollment window
+  gives 1,098 patients and 375 women.
+- **Cohort:** same rules as Hähnel's except enrollment 2010–2026 (adds PPMI 2.0, mostly 2021–2024), visits to 2026,
+  and genetic-cohort enrollees (LRRK2, GBA, SNCA, PRKN, PINK1 flags) excluded. Steps: 1,802 with baseline → 1,442 not
+  genetic → 1,236 diagnosis ≤ 2 years → 1,195 H&Y ≤ 2 → 1,120 untreated → **1,055 with ≥ 2 visits (358 women,
+  2.65× the 135)**. New patients have about 3 years of follow-up (median), against 8–9 in the original 402.
+- **LTJMM:** R-hat 1.015 (all), population 1.006; 0 divergences; `rhat_ok` true. 48,548 observations.
+- **K:** K = 2 (PS 0.785 vs null 0.523).
+- **Subtypes:** 315 fast / 740 slow (29.9 %); women 24.6 % fast, men 32.6 %; men 72.1 % of fast vs 63.5 % of slow
+  (Hähnel: 18 %, 73.0 / 65.4 %); fast faster on 7/7 outcomes.
+- **Prediction:** baseline AUC 0.641 ± 0.039; + year 1 0.743 ± 0.033 (Hähnel 0.68 / 0.79).
+
+| By sex (W − M) | Hähnel cohort (run 4, 135 women) | Expanded (358 women) |
+|---|---|---|
+| Stability | +0.012 [−0.002, +0.025] → equal | +0.004 [−0.007, +0.014] → equal |
+| Baseline AUC (W / M) | 0.574 / 0.723, −0.149 [−0.273, −0.022] → inconclusive | 0.604 / 0.653, −0.049 [−0.131, +0.033] → inconclusive |
+| Year-1 AUC (W / M) | 0.636 / 0.763, −0.127 [−0.245, −0.009] → inconclusive | 0.735 / 0.743, −0.008 [−0.083, +0.061] → **equal** |
+
+- **Checks (counts only, `expanded_check.py`):**
+  - Fast share by follow-up length: < 2 y 30.4 % (n 115), 2–4 y 28.6 % (430), 4–6 y 32.6 % (224), 6 y+ 29.4 % (286).
+    Flat, so the subtypes are not driven by follow-up length.
+  - Original vs new patients: 35.6 % vs 26.3 % fast. Not explained by follow-up length (above), so probably a
+    cohort difference (PPMI 2.0 patients milder or earlier).
+  - Sex pattern in both parts: original women 29.6 % vs men 38.6 %; new women 21.5 % vs men 28.8 %.
+  - The original 402 keep their run-16 label in 92.0 % (ARI 0.71).
+- **Conclusion:** with 2.65× the women, subtype stability is equal and predicting the subtype from baseline + year 1
+  is **equal** for women and men; from baseline alone the gap shrinks to −0.05 but stays inconclusive (lower bound
+  −0.13). The large gap in the Hähnel cohort was mostly small-sample noise. The fast fraction (30 %) and the sex split
+  of the subtypes come closer to Hähnel's.
+- **Next on this cohort:** RQ2 prognosis (331 women with ≥ 2 years of follow-up, against 105 now), RQ3, RQ4,
+  SexVaDER, using `PPMI_COHORT=expanded` and `--out` folders ending in `_expanded`.
 
 ---
 

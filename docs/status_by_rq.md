@@ -47,6 +47,10 @@ Minimum deliverable (proposal): reproduced subtypes ✓, by-sex evaluation ✓, 
 - **Paired test, calibration, risk (run 12a):** direct prediction beats the subtype (with year 1: 0.759 vs 0.676,
   p = 0.009). For real decline women are not worse: 3 of 4 gaps favour women, all inconclusive. With year 1, women
   predicted fast decline rapidly 3.8× as often as other women (men 2.1×).
+- **Expanded cohort (run 21, 1,055 patients, 358 women; PR #6):** stability equal (+0.004 [−0.007, +0.014]);
+  baseline + year-1 AUC **equal** (0.735 vs 0.743, −0.008 [−0.083, +0.061]); baseline-only AUC gap −0.049
+  [−0.131, +0.033], still inconclusive. Checks: fast share flat across follow-up lengths; original 402 keep 92 % of
+  their labels.
 - **Bootstrap stability (run 12b):** 96.8 %; women slightly more stable than men (+0.019 [+0.002, +0.036]) → equal.
   Fast share lower in women in all 200 resamples (−0.067 [−0.125, −0.034]).
 
