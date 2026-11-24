@@ -23,7 +23,9 @@ years_between does month arithmetic.
 
 File and column names live in ppmi_config.py. Check them with `python -m src.data.check_data`.
 """
+import os
 import re
+import sys
 import warnings
 from pathlib import Path
 
@@ -230,7 +232,9 @@ def build_patients(tables):
     status, demo, dx = tables.get("status"), tables.get("demographics"), tables.get("diagnosis")
     if status is None or demo is None or dx is None:
         raise ValueError("Participant_Status, Demographics and PD_Diagnosis_History are all required")
-    p = status[[C.ID, C.COHORT_COL]].drop_duplicates(C.ID, keep="last")
+    gen_cols = [c for c in C.GENETIC_ENROLL_COLS if c in status.columns]
+    p = status[[C.ID, C.COHORT_COL] + gen_cols].drop_duplicates(C.ID, keep="last")
+    p["genetic"] = (p[gen_cols].apply(pd.to_numeric, errors="coerce") == 1).any(axis=1) if gen_cols else False
     p = p.merge(demo[[C.ID, C.SEX_COL, C.BIRTH_COL]].drop_duplicates(C.ID, keep="last"), on=C.ID, how="left")
     p = p.merge(dx[[C.ID, C.DX_DATE_COL]].drop_duplicates(C.ID, keep="last"), on=C.ID, how="left")
     sex = pd.to_numeric(p[C.SEX_COL], errors="coerce")
@@ -238,7 +242,7 @@ def build_patients(tables):
     p["birth_date"] = parse_date(p[C.BIRTH_COL])
     p["dx_date"] = parse_date(p[C.DX_DATE_COL])
     p["is_pd"] = p[C.COHORT_COL].astype("string").str.strip().str.lower() == C.COHORT_VALUE.lower()
-    return p[[C.ID, "is_pd", "female", "birth_date", "dx_date"]]
+    return p[[C.ID, "is_pd", "genetic", "female", "birth_date", "dx_date"]]
 
 
 def select_cohort(patients, visits, criteria=None):
@@ -271,6 +275,8 @@ def select_cohort(patients, visits, criteria=None):
     p["pd_treatment_bl"] = p[C.ID].map(bl["pd_treatment"])
     lo, hi = (pd.Timestamp(d) for d in cr["baseline_date_range"])
     step(f"baseline between {lo.date()} and {hi.date()}", p["bl_date"].between(lo, hi))
+    if cr.get("exclude_genetic"):
+        step("not enrolled in a genetic cohort", ~p["genetic"].astype(bool))
     p["years_dx_to_bl"] = years_between(p["bl_date"], p["dx_date"])
     # dates have month precision, so allow a diagnosis up to a month "after" baseline
     step(f"diagnosis <= {cr['max_years_dx_to_baseline']} years before baseline",
@@ -365,7 +371,21 @@ def audit(patients, visits):
     return pd.DataFrame(rows)
 
 
+def active_cohort():
+    """Name of the cohort to use: $PPMI_COHORT (default "hahnel"); see ppmi_config.COHORTS."""
+    name = os.environ.get("PPMI_COHORT", "hahnel").strip().lower() or "hahnel"
+    if name not in C.COHORTS:
+        raise ValueError(f"PPMI_COHORT={name!r} is not one of {sorted(C.COHORTS)}")
+    return name
+
+
 def load(data_dir, criteria=None):
+    """Load the cohort. criteria=None uses the active cohort ($PPMI_COHORT); a dict overrides it."""
+    cohort = active_cohort() if criteria is None else "custom"
+    if criteria is None:
+        criteria = C.COHORTS[cohort]
+    if cohort != "hahnel":
+        print(f"[ppmi] cohort: {cohort}", file=sys.stderr, flush=True)
     tables = load_tables(data_dir)
     raw = build_visits(tables)
     n_item_nan = dict(raw.attrs.get("n_item_nan", {}))
@@ -375,7 +395,7 @@ def load(data_dir, criteria=None):
     return {"patients": patients, "visits": visits, "long": to_long(visits), "steps": steps,
             "audit": audit(patients, visits), "n_undated_visits": visits.attrs["n_undated_visits"],
             "n_item_nan": n_item_nan, "n_part3_ties": raw.attrs.get("n_part3_ties", 0),
-            "n_duplicate_rows": raw.attrs.get("n_duplicate_rows", 0)}
+            "n_duplicate_rows": raw.attrs.get("n_duplicate_rows", 0), "cohort": cohort}
 
 
 def later_decline(visits, subjects, window=(24, 48), columns=("updrs2", "updrs3")):

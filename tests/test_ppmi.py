@@ -16,7 +16,7 @@ def write_ppmi(folder, patients, patch=None):
     patch: optional callable(rows) that edits the row dicts (keys p1, p1pq, p2, p3, p4, moca, scopa)
     before they are written."""
     sfx = "_29Oct2026.csv"
-    pd.DataFrame([{"PATNO": p, "COHORT_DEFINITION": s.get("cohort", "Parkinson's Disease")}
+    pd.DataFrame([{"PATNO": p, "COHORT_DEFINITION": s.get("cohort", "Parkinson's Disease"), **s.get("status", {})}
                   for p, s in patients.items()]).to_csv(folder / f"Participant_Status{sfx}", index=False)
     pd.DataFrame([{"PATNO": p, "SEX": s["sex"], "BIRTHDT": s.get("birth", "1950")}
                   for p, s in patients.items()]).to_csv(folder / f"Demographics{sfx}", index=False)
@@ -300,3 +300,26 @@ def test_later_decline_nan_cases(data_dir):
     change, month = ppmi.later_decline(v, np.array([1, 2, 99]))
     assert month[0] == 36 and np.isclose(change[0], 2.0)
     assert np.isnan(change[1]) and np.isnan(change[2]) and np.isnan(month[2])
+
+
+def test_expanded_cohort_excludes_genetic_enrollees(tmp_path, monkeypatch):
+    write_ppmi(tmp_path, {
+        1: {"sex": 0, "status": {"ENRLLRRK2": 0, "ENRLGBA": 0}},
+        2: {"sex": 1, "status": {"ENRLLRRK2": 1, "ENRLGBA": 0}},   # LRRK2 cohort
+        3: {"sex": 1, "status": {"ENRLLRRK2": "", "ENRLGBA": 1}},  # GBA cohort, other flag blank
+    })
+    monkeypatch.delenv("PPMI_COHORT", raising=False)
+    default = ppmi.load(tmp_path)
+    assert default["cohort"] == "hahnel" and sorted(default["patients"].index) == [1, 2, 3]
+    monkeypatch.setenv("PPMI_COHORT", "expanded")
+    data = ppmi.load(tmp_path)
+    assert data["cohort"] == "expanded"
+    assert sorted(data["patients"].index) == [1]
+    assert dict(data["steps"])["not enrolled in a genetic cohort"] == 1
+    assert ppmi.load(tmp_path, {})["cohort"] == "custom"            # explicit criteria override the env
+
+
+def test_active_cohort_rejects_unknown_name(monkeypatch):
+    monkeypatch.setenv("PPMI_COHORT", "nope")
+    with pytest.raises(ValueError):
+        ppmi.active_cohort()
