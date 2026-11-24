@@ -91,7 +91,7 @@ Minimum deliverable (proposal): reproduced subtypes ✓, by-sex evaluation ✓, 
 |---|---|
 | GMM baseline on baseline features | **done** (run 12e): no better than VaDER at baseline (0.546 vs 0.551); VaDER better with year 1 (0.676 vs 0.601, p = 0.007) |
 | Real vs synthetic trajectories (generative quality) | **done** (run 12d): whole cohort reproduced (AUC 0.55), subtypes and correlations not; no consistent disadvantage for women |
-| SexVaDER and sex-balanced sampling (stretch) | **done** (run 12c): SexVaDER ≈ VaDER (ARI 0.93); sex-balanced sampling changes the subtypes and narrows the women's AUC gap; all inconclusive |
+| SexVaDER and sex-balanced sampling (stretch) | **done** (runs 12c, 20, two machines): conditioning on sex has no effect (ARI 0.93–0.96); sex-balanced sampling changes the subtypes and narrows the women's AUC gap; all inconclusive |
 | Cohort table, time to treatment, LEDD by subtype × sex | **done** (run 12f) except LEDD (not in the download); fast women have shorter follow-up than fast men (5.2 vs 7.0 years) |
 | Power simulations | **done** (synthetic): [`sim_detectable_gap.md`](sim_detectable_gap.md), [`sim_power_extra.md`](sim_power_extra.md) |
 | Ablations, multimodal VaDER, Transformer encoder (stretch) | not started |

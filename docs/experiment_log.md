@@ -26,6 +26,7 @@ live outside the repo in `$PPMI_RESULTS_DIR` (patient-level files; never commit)
 | 17 | 23 Nov | RQ3 with VaDER labels from run 16 | `rq3_vader_light/` (Maitreyee) |
 | 18 | 23 Nov (346 min) | RQ1 ON/OFF Part III sensitivity, light LTJMM (`--keep-on-part3`) | `rq1_light_onpart3/` (Maitreyee) |
 | 19 | 23 Nov | RQ4 with VaDER labels from run 16, both tie rules | `rq4_light/`, `rq4_light_tiesmild/` (Maitreyee) |
+| 20 | 23 Nov | SexVaDER vs VaDER (4 variants) on run 16's LTJMM fit | `sexvader_light/` (Maitreyee) |
 
 ---
 
@@ -279,8 +280,9 @@ variant's own fast subtype (nested-CV logistic regression), pooled out-of-fold.
 | SexVaDER + balanced | 26.7 / 27.3 % | 0.57 | −0.006 equal | 0.603 / 0.701, −0.099 [−0.236, +0.034] | 0.629 / 0.723, −0.094 [−0.230, +0.042] |
 
 - **Reading:**
-  - Conditioning on sex alone barely changes the subtypes (ARI 0.93, 98 % same fast/slow). The gap narrows mostly
-    because men's AUC drops (0.723 → 0.698), not because women's rises (0.574 → 0.583).
+  - Conditioning on sex alone barely changes the subtypes (ARI 0.93, 98 % same fast/slow). Here the gap narrows
+    mostly because men's AUC drops (0.723 → 0.698), not because women's rises (0.574 → 0.583); run 20 does not
+    reproduce even that (gap −0.134 → −0.128), so conditioning alone has no effect.
   - Sex-balanced sampling changes the subtypes (ARI ≈ 0.5), shrinks the fast group to 25–27 %, raises women's AUC
     (baseline 0.618, year 1 0.694) and nearly closes the year-1 gap (−0.026). With SexVaDER + balanced, women and men
     are equally often fast (26.7 vs 27.3 %).
@@ -499,6 +501,27 @@ python -m src.pipelines.rq4_rule_based --vader ~/PPMI/results/rq1_light/subtypes
   (ARI 0.030; run 9: 25 / 42 / 59 %, ARI 0.029); ties as mild 28 / 46 / 60 % (ARI 0.047).
 - **Conclusion:** RQ4 holds under both tie rules and with either set of VaDER labels. RQ4 complete. Left: check which
   tie convention Fereshtehnejad 2017 uses and make it the main split.
+
+## 20. SexVaDER vs VaDER on run 16's fit (Maitreyee's laptop), 23 Nov
+
+`python -m src.pipelines.sexvader --rq1 ~/PPMI/results/rq1_light --data-dir "$PPMI_DATA_DIR" --out ~/PPMI/results/sexvader_light`
+
+Same four variants as run 12c, on run 16's light LTJMM fit and labels. Run 12c values in brackets.
+
+| Variant | Fast W / M | ARI vs RQ1 | Stability gap | Baseline AUC W / M, gap [95 % CI] | Year-1 AUC W / M, gap [95 % CI] |
+|---|---|---|---|---|---|
+| plain | 37.0 / 42.3 % | 1.00 | +0.013 equal | 0.573 / 0.707, −0.134 [−0.257, −0.007] (−0.149) | 0.629 / 0.743, −0.114 [−0.234, +0.006] (−0.127) |
+| plain + balanced | 22.2 / 26.2 % | 0.47 (0.51) | −0.007 equal | 0.620 / 0.715, −0.095 [−0.236, +0.044] (−0.088) | 0.699 / 0.730, −0.032 [−0.168, +0.103] (−0.026) |
+| SexVaDER | 37.0 / 43.8 % | 0.96 (0.93) | +0.013 equal | 0.576 / 0.704, −0.128 [−0.249, −0.003] (−0.115) | 0.643 / 0.746, −0.104 [−0.222, +0.015] (−0.088) |
+| SexVaDER + balanced | 25.9 / 27.3 % | 0.52 (0.57) | −0.006 equal | 0.590 / 0.694, −0.104 [−0.245, +0.032] (−0.099) | 0.627 / 0.717, −0.090 [−0.230, +0.051] (−0.094) |
+
+- **Replicates run 12c:** sex-balanced sampling changes the subtypes (ARI ≈ 0.5), shrinks the fast group to about
+  25 %, raises women's AUC (baseline 0.57 → 0.62, year 1 0.63 → 0.70) and nearly closes the year-1 gap. With
+  SexVaDER + balanced, women and men are equally often fast (25.9 vs 27.3 %). Stability equal for all four; every
+  AUC verdict inconclusive.
+- **Does not replicate:** the small narrowing with SexVaDER alone (here −0.134 → −0.128; men's AUC 0.707 → 0.704).
+- **Conclusion:** conditioning on sex has no effect; sex-balanced sampling is what helps women, on two machines and
+  two LTJMM fits. Same caveat as 12c: each variant is scored on its own subtype, not on real decline.
 
 ---
 
