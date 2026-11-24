@@ -120,7 +120,24 @@ CRITERIA = {
     # before the other rules you should see about 423 PD patients; Hahnel et al. kept 409.
     "baseline_date_range": ("2010-01-01", "2013-12-31"),
     "max_visit_date": "2020-12-31",
+    "exclude_genetic": False,          # the legacy de novo cohort has no genetic-cohort enrollees
 }
+
+# Named cohorts. The active one comes from the PPMI_COHORT environment variable (default "hahnel"), so
+# every pipeline (RQ1-RQ4, SexVaDER, ...) uses the same cohort when it is set once in the shell.
+#   hahnel    the Hahnel et al. 2024 cohort above (legacy de novo, visits to 2020): the main analysis
+#   expanded  every de novo PD patient enrolled 2010-2026 (adds PPMI 2.0), visits to 2026, patients
+#             enrolled in a genetic cohort (flags below) excluded; same other rules
+COHORTS = {
+    "hahnel": {},
+    "expanded": {
+        "baseline_date_range": ("2010-01-01", "2026-12-31"),
+        "max_visit_date": "2026-12-31",
+        "exclude_genetic": True,
+    },
+}
+# Participant_Status enrollment flags (1 = enrolled through that genetic cohort). Missing columns are skipped.
+GENETIC_ENROLL_COLS = ["ENRLLRRK2", "ENRLGBA", "ENRLSNCA", "ENRLPRKN", "ENRLPINK1"]
 
 
 # ---------------------------------------------------------------------------------------------

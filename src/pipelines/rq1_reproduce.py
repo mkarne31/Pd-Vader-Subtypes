@@ -21,6 +21,8 @@ Steps, all on the full cohort as in the paper (each is printed with its elapsed 
 Flags: --quick tiny crash-check settings (results in rq1_quick); --k force K; --search N random search of N
 trials per K over Hahnel's grid (writes vader_trials.csv); --rf add random forests; --ltjmm light uses fewer
 MCMC iterations (results in rq1_light); --refit-ltjmm ignore the LTJMM cache; --seed (default 1);
+--cohort expanded: every de novo PD patient enrolled 2010-2026, visits to 2026, genetic-cohort enrollees
+excluded (sets $PPMI_COHORT; results in e.g. rq1_light_expanded; see ppmi_config.COHORTS);
 --keep-on-part3 the ON/OFF sensitivity analysis: a visit that only has an ON-medication Part III exam keeps
 that exam's Part III and PIGD scores instead of counting them as missing (ppmi_config.DROP_ON_ONLY_PART3 = False;
 results in <name>_onpart3, e.g. rq1_light_onpart3; the LTJMM is refitted because its input changes).
@@ -43,6 +45,7 @@ Outputs in OUT/ (outside the repo):
 """
 import argparse
 import json
+import os
 import time
 
 import numpy as np
@@ -305,6 +308,8 @@ def build_parser():
     ap.add_argument("--refit-ltjmm", action="store_true", help="ignore the cached LTJMM fit")
     ap.add_argument("--keep-on-part3", action="store_true",
                     help="sensitivity: use the ON exam's Part III when a visit has no OFF exam")
+    ap.add_argument("--cohort", choices=sorted(C.COHORTS), default=None,
+                    help="hahnel (default) or expanded; sets $PPMI_COHORT for this run (see ppmi_config.COHORTS)")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--data-dir", default=None, help="default: $PPMI_DATA_DIR, else ~/PPMI/data")
     ap.add_argument("--out", default=None,
@@ -335,6 +340,8 @@ def load_cached_ltjmm(cache, refit, long, patients, mcmc, seed=1):
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
+    if args.cohort is not None:
+        os.environ["PPMI_COHORT"] = args.cohort
     if not args.keep_on_part3:
         return _main(args)
     previous = C.DROP_ON_ONLY_PART3
@@ -351,6 +358,8 @@ def _main(args):
     name = "rq1_quick" if args.quick else ("rq1_light" if args.ltjmm == "light" else "rq1")
     if args.keep_on_part3:
         name += "_onpart3"
+    if ppmi.active_cohort() != "hahnel":
+        name += f"_{ppmi.active_cohort()}"
     out = results_dir(args.out, name)
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
@@ -428,7 +437,7 @@ def _main(args):
         sub, female, fast, prediction, seed=args.seed,
         X=X, outcomes=res.outcomes,
         settings={"config": cfg, "flags": vars(args), "drop_on_only_part3": C.DROP_ON_ONLY_PART3},
-        cohort_steps=data["steps"], n_undated_visits=data["n_undated_visits"], n_item_nan=data["n_item_nan"],
+        cohort=data.get("cohort", "hahnel"), cohort_steps=data["steps"], n_undated_visits=data["n_undated_visits"], n_item_nan=data["n_item_nan"],
         ltjmm={**dg, "cache_status": status})
     (out / "summary.json").write_text(json.dumps(_jsonable(summary), indent=2, allow_nan=False))
     prob = {fs: prediction[fs]["logistic"]["oof_prob"] for fs in prediction}
