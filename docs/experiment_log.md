@@ -31,6 +31,7 @@ live outside the repo in `$PPMI_RESULTS_DIR` (patient-level files; never commit)
 | 22 | 24 Nov | RQ3 on the expanded cohort, labels from run 21 | `rq3_vader_expanded/` (Maitreyee) |
 | 23 | 24 Nov | RQ4 on the expanded cohort, labels from run 21 (both tie rules) | `rq4_expanded/` (Maitreyee) |
 | 24 | 24 Nov, running | RQ2 prognosis on the expanded cohort, `fast` LTJMM, `--parallel 2` | `rq2_fast_expanded/` (Maitreyee) |
+| 25 | 24 Nov | SexVaDER vs VaDER (4 variants) on the expanded cohort (run 21's fit) | `sexvader_expanded/` (Maitreyee) |
 
 ---
 
@@ -609,6 +610,30 @@ Branch `mak/expanded-cohort` (PR #6): `export PPMI_COHORT=expanded`, then
 - **Reading:** with 2.6× the women, VaDER's fast subtype is significantly less often female; the rule-based severe
   group tilts toward men less (−0.025, narrow interval). The difference between methods is not significant but could
   be up to 12 points. Earlier (runs 9, 19) both methods tilted equally (−0.06 vs −0.05) with wide intervals.
+
+## 25. SexVaDER vs VaDER on the expanded cohort (run 21's fit), 24 Nov
+
+`python -m src.pipelines.sexvader --rq1 .../rq1_light_expanded --data-dir "$PPMI_DATA_DIR" --out .../sexvader_expanded`
+
+1,055 patients, 358 women; same four variants as runs 12c and 20.
+
+| Variant | Fast W / M | ARI vs RQ1 | Stability gap | Baseline AUC W / M, gap [95 % CI] | Year-1 AUC W / M, gap [95 % CI] |
+|---|---|---|---|---|---|
+| plain | 24.6 / 32.6 % | 1.00 | +0.004 equal | 0.604 / 0.653, −0.049 [−0.131, +0.033] | 0.735 / 0.743, −0.008 [−0.083, +0.061] → equal |
+| plain + balanced | 10.6 / 13.3 % | 0.37 | +0.005 equal | 0.581 / 0.705, −0.123 [−0.234, −0.016] | 0.765 / 0.794, −0.029 [−0.129, +0.066] |
+| SexVaDER | 24.6 / 32.7 % | 0.98 | +0.005 equal | 0.614 / 0.649, −0.035 [−0.117, +0.047] | 0.739 / 0.742, −0.002 [−0.077, +0.067] → equal |
+| SexVaDER + balanced | 10.6 / 13.2 % | 0.36 | +0.001 equal | 0.586 / 0.706, −0.120 [−0.232, −0.014] | 0.765 / 0.799, −0.035 [−0.132, +0.060] |
+
+- **Fast share W − M:** plain −0.080 [−0.137, −0.022]; SexVaDER −0.081 [−0.138, −0.025]; balanced variants about −0.026
+  [−0.069, +0.015].
+- **Reading:**
+  - Conditioning on sex alone has no effect (ARI 0.98), as in runs 12c and 20.
+  - **Sex-balanced sampling no longer helps women.** In the Hähnel cohort (runs 12c, 20) it raised women's AUC and
+    nearly closed the year-1 gap; here it widens the baseline gap (−0.049 → −0.12) and lowers women's baseline AUC
+    (0.604 → 0.581). The earlier benefit was most likely a small-sample effect.
+  - Balanced sampling also changes the subtype: a small (12 %), more extreme fast group (fast − slow gaps about
+    1.5× larger), so its AUCs answer a different question than the 30 % subtype.
+  - Same caveat as 12c: each variant is scored on its own subtype, not on real decline.
 
 ---
 
