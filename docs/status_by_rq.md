@@ -71,6 +71,9 @@ Minimum deliverable (proposal): reproduced subtypes ✓, by-sex evaluation ✓, 
   one (plasma GFAP, p-tau217).
 - **Power (synthetic):** an overall subtype difference of about 0.3 SD is detectable; a subtype × sex interaction must be
   about 0.6-0.8 SD; for SAA (about 88 % positive) only a large drop among fast women.
+- **Expanded cohort (run 22):** SAA (24-hour assay, 660 patients): fast patients less often positive, OR 0.31
+  [0.18, 0.52], q = 6 × 10⁻⁵, in both sexes; plasma p-tau217 1.16, q = 0.004; serum NfL 1.09, q = 0.076. No sex
+  interaction.
 - **Assay pins (PR #4):** CSF Aβ42, p-tau and t-tau from PROJECTID 125; plasma NfL and GFAP from the
   "Average (pg/ml)" rows; no QC exclusion (the only lab QC flags belong to assays RQ3 does not use).
 - **Left:** compare runs 14 and 17 with run 13 (assays and counts already checked on runs 14 and 17); report text.
@@ -83,6 +86,8 @@ Minimum deliverable (proposal): reproduced subtypes ✓, by-sex evaluation ✓, 
 - **Verdict:** no sign that the method changes the sex pattern; both tilt toward men by the same amount (a moderate
   difference cannot be ruled out). The schemes agree weakly (ARI 0.03), but the VaDER-fast share rises from 25 % (mild)
   to 42 % (intermediate) to 59 % (diffuse malignant).
+- **Expanded cohort (run 23):** diffuse malignant W − M −0.025 [−0.071, +0.022]; VaDER fast W − M −0.077
+  [−0.134, −0.018] (women less often fast); rule minus VaDER +0.052 [−0.018, +0.121], not significant.
 - **Tie sensitivity (run 19):** 41 patients sit exactly at a cut-off (mostly MoCA). Counting ties as mild gives
   42 / 40 / 18 % (default 32 / 50 / 18 %; Fereshtehnejad 2017: 53 / 35 / 12 %), so ties explain about half of the gap
   in the mild share; diffuse malignant cannot change with ties. The sex gap is identical under both rules, and the

@@ -28,6 +28,9 @@ live outside the repo in `$PPMI_RESULTS_DIR` (patient-level files; never commit)
 | 19 | 23 Nov | RQ4 with VaDER labels from run 16, both tie rules | `rq4_light/`, `rq4_light_tiesmild/` (Maitreyee) |
 | 20 | 23 Nov | SexVaDER vs VaDER (4 variants) on run 16's LTJMM fit | `sexvader_light/` (Maitreyee) |
 | 21 | 23–24 Nov (608 min) | RQ1 on the expanded cohort (PPMI 2.0 added, genetic enrollees excluded; PR #6), light LTJMM | `rq1_light_expanded/` (Maitreyee) |
+| 22 | 24 Nov | RQ3 on the expanded cohort, labels from run 21 | `rq3_vader_expanded/` (Maitreyee) |
+| 23 | 24 Nov | RQ4 on the expanded cohort, labels from run 21 (both tie rules) | `rq4_expanded/` (Maitreyee) |
+| 24 | 24 Nov, running | RQ2 prognosis on the expanded cohort, `fast` LTJMM, `--parallel 2` | `rq2_fast_expanded/` (Maitreyee) |
 
 ---
 
@@ -561,6 +564,51 @@ Branch `mak/expanded-cohort` (PR #6): `export PPMI_COHORT=expanded`, then
   of the subtypes come closer to Hähnel's.
 - **Next on this cohort:** RQ2 prognosis (331 women with ≥ 2 years of follow-up, against 105 now), RQ3, RQ4,
   SexVaDER, using `PPMI_COHORT=expanded` and `--out` folders ending in `_expanded`.
+
+## 22. RQ3 on the expanded cohort (labels from run 21), 24 Nov
+
+`PPMI_COHORT=expanded python -m src.pipelines.rq3_biomarkers --labels vader --subtypes .../rq1_light_expanded/subtypes.csv --out .../rq3_vader_expanded`
+
+- **Assays:** as runs 14 and 17 except **SAA: the largest baseline group is now Amprion-24h (project 237, 660
+  patients)**, not project 155 (359), because PPMI 2.0 uses the 24-hour assay. Plasma NfL and GFAP have 543 patients.
+  The CSF markers, serum NfL and plasma p-tau217 have the same patients as before (n 340–390, the original cohort),
+  so for them this run is the original patients with run 21's labels, not an independent sample.
+- **Cell sizes (fast women):** 20–54 per marker.
+
+| Marker (family) | n | Fast vs slow [95 % CI] | p | q | Men | Women | Interaction p (q) |
+|---|---|---|---|---|---|---|---|
+| CSF Aβ42 (primary) | 385 | −79.7 [−166.0, +6.5] | 0.070 | 0.163 | −50.2 | −147.0 (p 0.064) | 0.309 (0.548) |
+| CSF p-tau | 390 | 1.02 [0.95, 1.09] | 0.652 | 0.760 | 0.99 | 1.09 | 0.204 (0.548) |
+| CSF t-tau | 390 | 1.01 [0.94, 1.08] | 0.833 | 0.833 | 0.98 | 1.08 | 0.199 (0.548) |
+| CSF NfL | 210 | 1.07 [0.96, 1.20] | 0.216 | 0.303 | 1.03 | 1.17 | 0.313 (0.548) |
+| Serum NfL | 369 | 1.09 [1.01, 1.18] | 0.022 | 0.076 | 1.09 (p 0.057) | 1.09 (p 0.199) | 0.988 (0.988) |
+| Plasma NfL | 543 | 1.04 [0.98, 1.11] | 0.192 | 0.303 | 1.05 | 1.02 | 0.638 (0.833) |
+| SAA positive (OR) | 660 | **0.31 [0.18, 0.52]** | 8 × 10⁻⁶ | **6 × 10⁻⁵** | 0.33 [0.17, 0.65], p 0.001 | 0.27 [0.12, 0.62], p 0.002 | 0.714 (0.833) |
+| Plasma GFAP (exploratory) | 543 | 1.05 [0.97, 1.14] | 0.256 | 0.256 | 1.02 | 1.11 | 0.338 (0.392) |
+| Plasma p-tau217 (exploratory) | 341 | **1.16 [1.06, 1.28]** | 0.002 | **0.004** | 1.13 (p 0.034) | 1.24 (p 0.017) | 0.392 (0.392) |
+
+- **SAA positivity:** slow men 94.0 % (n 298), slow women 91.5 % (176), fast men 82.6 % (132), fast women 74.1 % (54).
+- **Reading:** two markers pass FDR. Fast patients are less often SAA-positive (OR 0.31), equally in women and men:
+  run 17's nominal trend (mostly women, about 7 SAA-negative fast women) holds with 660 patients, using the 24-hour
+  assay. Plasma p-tau217 is 16 % higher in fast patients (same patients as before, run 21 labels). Serum NfL
+  borderline. No subtype × sex interaction (all q ≥ 0.39).
+
+## 23. RQ4 on the expanded cohort (labels from run 21), 24 Nov
+
+`PPMI_COHORT=expanded python -m src.pipelines.rq4_rule_based --vader .../rq1_light_expanded/subtypes.csv --out .../rq4_expanded` (and `--ties mild`)
+
+- **Data:** 1,041 of 1,055 classified (missing baseline: motor 6, MoCA 3, RBDSQ 5, SCOPA-AUT 9). Cut-offs recomputed
+  on this cohort: motor 36, MoCA 26, RBDSQ 6, SCOPA-AUT 13. At a cut-off: MoCA 137, RBDSQ 53, SCOPA-AUT 51, motor 23;
+  the tie rule moves 114 patients.
+- **Split:** ties as intermediate 30.4 / 51.5 / 18.2 %; ties as mild 41.1 / 40.7 / 18.2 % (Fereshtehnejad 2017:
+  53.0 / 34.7 / 12.4 %).
+- **By sex:** diffuse malignant women 16.5 %, men 19.0 %, gap −0.025 [−0.071, +0.022] (same under both tie rules).
+  VaDER fast women 24.8 %, men 32.5 %, gap **−0.077 [−0.134, −0.018]** (excludes 0). Rule minus VaDER gap +0.052
+  [−0.018, +0.121].
+- **Vs VaDER:** ARI 0.016; VaDER-fast share by rule subtype 20.6 % (65 / 316), 30.8 % (165 / 536), 42.9 % (81 / 189).
+- **Reading:** with 2.6× the women, VaDER's fast subtype is significantly less often female; the rule-based severe
+  group tilts toward men less (−0.025, narrow interval). The difference between methods is not significant but could
+  be up to 12 points. Earlier (runs 9, 19) both methods tilted equally (−0.06 vs −0.05) with wide intervals.
 
 ---
 
