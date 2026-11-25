@@ -30,7 +30,7 @@ live outside the repo in `$PPMI_RESULTS_DIR` (patient-level files; never commit)
 | 21 | 23–24 Nov (608 min) | RQ1 on the expanded cohort (PPMI 2.0 added, genetic enrollees excluded; PR #6), light LTJMM | `rq1_light_expanded/` (Maitreyee) |
 | 22 | 24 Nov | RQ3 on the expanded cohort, labels from run 21 | `rq3_vader_expanded/` (Maitreyee) |
 | 23 | 24 Nov | RQ4 on the expanded cohort, labels from run 21 (both tie rules) | `rq4_expanded/` (Maitreyee) |
-| 24 | 24 Nov, running | RQ2 prognosis on the expanded cohort, `fast` LTJMM, `--parallel 2` | `rq2_fast_expanded/` (Maitreyee) |
+| 24 | 24–25 Nov (about 20 h) | RQ2 prognosis on the expanded cohort, `fast` LTJMM, `--parallel 2` | `rq2_fast_expanded/` (Maitreyee) |
 | 25 | 24 Nov | SexVaDER vs VaDER (4 variants) on the expanded cohort (run 21's fit) | `sexvader_expanded/` (Maitreyee) |
 
 ---
@@ -634,6 +634,37 @@ Branch `mak/expanded-cohort` (PR #6): `export PPMI_COHORT=expanded`, then
   - Balanced sampling also changes the subtype: a small (12 %), more extreme fast group (fast − slow gaps about
     1.5× larger), so its AUCs answer a different question than the 30 % subtype.
   - Same caveat as 12c: each variant is scored on its own subtype, not on real decline.
+
+## 24. RQ2 prognosis on the expanded cohort (Maitreyee's laptop), 24–25 Nov (about 20 h)
+
+`PPMI_COHORT=expanded python -m src.pipelines.rq2_prognosis --ltjmm fast --parallel 2 --rq1-subtypes .../rq1_light_expanded/subtypes.csv --out .../rq2_fast_expanded`
+
+- **Settings:** as run 8 (LTJMM `fast` = 4 × (1,000 + 1,000), thin 4; runs 8 and 11 agreed within 0.004), 5 folds
+  stratified by sex, 844 training / 211 test patients per fold. Every fold LTJMM `rhat_ok` (max R-hat 1.017),
+  0 divergences; fits took 284–464 min. Train fast fraction 28–36 %; ARI vs run 21 labels 0.76–0.92.
+- **Outcome:** rapid = top quartile of annualised change in UPDRS II + III over 24–48 months (cut-off 5.5 points/year).
+  807 scored, 202 rapid; **women 272 / 54 rapid (19.9 %)**, men 535 / 148 (27.7 %). In run 12a: 105 / 24 women.
+
+| Predictor | All | Women | Men | Gap W − M [95 % CI] |
+|---|---|---|---|---|
+| P(fast subtype), baseline | 0.519 | 0.479 | 0.533 | −0.054 [−0.151, +0.049] → inconclusive |
+| P(fast subtype), + year 1 | 0.675 | 0.657 | 0.675 | −0.018 [−0.113, +0.072] → inconclusive |
+| P(rapid) direct, baseline | 0.584 | 0.548 | 0.589 | −0.041 [−0.147, +0.069] → inconclusive |
+| P(rapid) direct, + year 1 | 0.757 | 0.795 | 0.738 | +0.056 [−0.025, +0.134] → inconclusive |
+
+- **Paired DeLong tests:** direct beats subtype at baseline (−0.064, p = 0.034; bootstrap [−0.121, −0.003]) and with
+  year 1 (−0.082, p = 3 × 10⁻⁵; [−0.119, −0.043]), the latter significant in women (−0.138, p = 1 × 10⁻⁴) and men
+  (−0.064, p = 0.007). Year 1 adds +0.156 (subtype) and +0.174 (direct), both p < 10⁻¹¹; in women +0.177 and +0.247.
+- **Risk by predicted subtype (P(fast) ≥ 0.5):** baseline 25.4 % vs 24.8 % rapid, risk ratio 1.02 (W 0.90, M 1.07).
+  With year 1: 37.4 % vs 17.0 %, risk ratio 2.20 (W 1.73: 27.9 % vs 16.1 %; M 2.34).
+- **Calibration (direct, balanced class weights, read the slope):** baseline slope 0.80 (W 0.50, M 0.83), Brier 0.243;
+  year 1 slope 1.50 (W 1.92, M 1.34), Brier 0.212.
+- **Reading:**
+  - By sex, every gap is within about ±0.06 and intervals shrink from about ±0.15 (run 12a) to about ±0.10, but all
+    still cross the ±0.10 margin: inconclusive. No consistent disadvantage for women; with year 1, direct prediction
+    is better for women (0.795 vs 0.738).
+  - The baseline subtype carries no prognostic signal (AUC 0.52, risk ratio 1.02); it does with year 1.
+  - Predicting decline directly beats the subtype, now significantly in both sexes.
 
 ---
 

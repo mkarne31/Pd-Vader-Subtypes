@@ -51,6 +51,9 @@ Minimum deliverable (proposal): reproduced subtypes ✓, by-sex evaluation ✓, 
   baseline + year-1 AUC **equal** (0.735 vs 0.743, −0.008 [−0.083, +0.061]); baseline-only AUC gap −0.049
   [−0.131, +0.033], still inconclusive. Checks: fast share flat across follow-up lengths; original 402 keep 92 % of
   their labels.
+- **Expanded cohort, prognosis (run 24; 272 women scored, 54 rapid):** all four by-sex gaps within ±0.06 but still
+  inconclusive (intervals about ±0.10); with year 1, direct prediction 0.795 (W) vs 0.738 (M). Baseline subtype has no
+  signal (AUC 0.52); direct beats subtype with year 1 in both sexes (−0.082, p = 3 × 10⁻⁵).
 - **Bootstrap stability (run 12b):** 96.8 %; women slightly more stable than men (+0.019 [+0.002, +0.036]) → equal.
   Fast share lower in women in all 200 resamples (−0.067 [−0.125, −0.034]).
 
