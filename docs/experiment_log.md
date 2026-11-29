@@ -594,7 +594,7 @@ Branch `mak/expanded-cohort` (PR #6): `export PPMI_COHORT=expanded`, then
 
 - **SAA positivity:** slow men 94.0 % (n 298), slow women 91.5 % (176), fast men 82.6 % (132), fast women 74.1 % (54).
 - **Reading:** two markers pass FDR. Fast patients are less often SAA-positive (OR 0.31), equally in women and men:
-  run 17's nominal trend (mostly women, about 7 SAA-negative fast women) holds with 660 patients, using the 24-hour
+  run 13's nominal trend (mostly women, about 7 SAA-negative fast women) holds with 660 patients, using the 24-hour
   assay. Plasma p-tau217 is 16 % higher in fast patients (same patients as before, run 21 labels). Serum NfL
   borderline. No subtype × sex interaction (all q ≥ 0.39).
 
