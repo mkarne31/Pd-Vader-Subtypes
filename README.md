@@ -6,7 +6,7 @@
 
 ## Overview
 
-Parkinson's disease (PD) progresses at very different rates. [Hähnel et al. (2024)](https://doi.org/10.1038/s41531-024-00712-0)
+Parkinson's disease (PD) progresses at very different rates. [Hähnel et al. (2024)](https://doi.org/10.1038/s41531-024-00712-3)
 found fast- and slow-progressing PD subtypes in the PPMI cohort by aligning patients on a latent disease timescale
 (**LTJMM**, a Bayesian model in Stan) and clustering their trajectories with **VaDER**, a variational autoencoder with a
 Gaussian-mixture latent prior. Their results are pooled over both sexes, and about two thirds of PPMI patients are men.
@@ -105,8 +105,17 @@ python -m src.pipelines.rq4_rule_based                         # rule-based subt
 python -m src.pipelines.sexvader                               # SVaDER variants
 ```
 
-**Expanded cohort:** add `PPMI_COHORT=expanded` in front of any command (needs a download that includes PPMI 2.0
-visits); output folders get an `_expanded` suffix. The expanded prognosis run takes about 20 h on an 8-core laptop.
+**Expanded cohort:** put `PPMI_COHORT=expanded` in front of a command (needs a download that includes PPMI 2.0
+visits). `rq1_reproduce` then writes to `rq1_light_expanded`; for the other scripts pass `--out` so the results go to
+their own folder, and point RQ3 and RQ4 at the expanded subtypes (`--subtypes` / `--vader`). For example:
+
+```bash
+PPMI_COHORT=expanded python -m src.pipelines.rq1_reproduce --ltjmm light                    # ~10 h
+PPMI_COHORT=expanded python -m src.pipelines.rq4_rule_based \
+    --vader $PPMI_RESULTS_DIR/rq1_light_expanded/subtypes.csv --out $PPMI_RESULTS_DIR/rq4_expanded
+```
+
+The expanded prognosis run (`rq2_prognosis --ltjmm fast`) takes about 20 h on an 8-core laptop.
 
 Every option, output file and run time: [`src/pipelines/README.md`](src/pipelines/README.md).
 Setting up from scratch: [`docs/handoff.md`](docs/handoff.md).
