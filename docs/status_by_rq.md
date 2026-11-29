@@ -59,9 +59,9 @@ Minimum deliverable (proposal): reproduced subtypes ✓, by-sex evaluation ✓, 
 
 ## RQ3: biomarkers by subtype × sex
 
-- **Status:** run with the assay pins (run 13 on Vik's machine; runs 14 and 17 on Maitreyee's, written up in
-  `experiment_log.md`). Run 13's numbers still to be compared and used in the report.
-- **Result (run 17, VaDER fast vs slow; run 14 rule-based as secondary):** plasma p-tau217 is 14 % higher in fast
+- **Status:** run with the assay pins (run 13 on Vik's machine, both labellings; run 14 rule-based on Maitreyee's,
+  identical to run 13's), written up in `experiment_log.md` (run 13's VaDER table is in section 17).
+- **Result (run 13, VaDER fast vs slow with run 4's labels; run 14 rule-based as secondary):** plasma p-tau217 is 14 % higher in fast
   patients (1.14 [1.04, 1.26], q = 0.012, exploratory family), similar in both sexes. SAA: fast patients less often
   positive (OR 0.40 [0.18, 0.89], p = 0.025, q = 0.18), mostly in women (82.5 % vs 97.4 %; about 7 vs 2 negative women).
   Aβ42 lower in fast women (trend, p = 0.057). NfL: no VaDER difference, but higher in rule-based diffuse malignant
@@ -79,7 +79,7 @@ Minimum deliverable (proposal): reproduced subtypes ✓, by-sex evaluation ✓, 
   interaction.
 - **Assay pins (PR #4):** CSF Aβ42, p-tau and t-tau from PROJECTID 125; plasma NfL and GFAP from the
   "Average (pg/ml)" rows; no QC exclusion (the only lab QC flags belong to assays RQ3 does not use).
-- **Left:** compare runs 14 and 17 with run 13 (assays and counts already checked on runs 14 and 17); report text.
+- **Left:** report text.
 
 ## RQ4: VaDER vs rule-based subtypes by sex
 

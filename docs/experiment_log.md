@@ -23,7 +23,7 @@ live outside the repo in `$PPMI_RESULTS_DIR` (patient-level files; never commit)
 | 14 | 15 Nov | RQ3 with rule-based labels on Maitreyee's laptop (08 Nov download), assay pins | `rq3_rule/` (Maitreyee) |
 | 15 | 22 Nov | CmdStan set up on Windows; `check_data`; `--quick` crash check (Maitreyee's laptop) | `rq1_quick/` (Maitreyee) |
 | 16 | 22–23 Nov (231 min) | Independent RQ1 light rerun on Maitreyee's laptop (RQ1 audit) | `rq1_light/` (Maitreyee) |
-| 17 | 23 Nov | RQ3 with VaDER labels from run 16 | `rq3_vader_light/` (Maitreyee) |
+| 17 | (not run) | Withdrawn: the file logged here was run 13's `rq3_vader/` (see section 17) | none |
 | 18 | 23 Nov (346 min) | RQ1 ON/OFF Part III sensitivity, light LTJMM (`--keep-on-part3`) | `rq1_light_onpart3/` (Maitreyee) |
 | 19 | 23 Nov | RQ4 with VaDER labels from run 16, both tie rules | `rq4_light/`, `rq4_light_tiesmild/` (Maitreyee) |
 | 20 | 23 Nov | SexVaDER vs VaDER (4 variants) on run 16's LTJMM fit | `sexvader_light/` (Maitreyee) |
@@ -374,8 +374,9 @@ python -m src.pipelines.rq3_biomarkers --labels rule --subtypes .../rq4/rule_sub
 
 - **`rq3_rule/`:** identical to run 14 (differences only in the 13th–15th decimal), so the rule-based RQ3 is
   confirmed on two machines; results in run 14.
-- **`rq3_vader/`:** not in the shared Drive folder as of 23 Nov (to upload). Until then run 17 (labels from run 16,
-  which differ from run 4's by a few patients) stands in for it.
+- **`rq3_vader/`:** in the shared Drive folder (uploaded by Vik). VaDER fast vs slow with run 4's labels: this is the
+  main RQ3 result for the Hähnel cohort. Its results table is in section 17 (logged there by mistake on 23 Nov as a
+  run on Maitreyee's laptop; corrected 28 Nov).
 
 ## 14. RQ3 with rule-based labels (Maitreyee's laptop), 15 Nov
 
@@ -429,12 +430,15 @@ and a second machine reproduce RQ1 end to end).
   Every metric within about 0.015 and the same verdict on all six criteria: RQ1 is robust to machine, OS and MCMC length.
 - **LTJMM:** `rhat_ok` true.
 
-## 17. RQ3 with VaDER labels from run 16, 23 Nov
+## 17. Withdrawn; results below are run 13's `rq3_vader/` (Vik's machine, labels from run 4)
 
-`python -m src.pipelines.rq3_biomarkers --labels vader --subtypes ~/PPMI/results/rq1_light/subtypes.csv --out ~/PPMI/results/rq3_vader_light`
+**Correction (28 Nov):** no run 17 happened. The `summary.json` logged here on 23 Nov came from the shared Drive
+(`rq3_vader/`, uploaded by Vik), not from Maitreyee's laptop: there is no `rq3_vader_light/` folder there. So the
+table below is run 13's VaDER RQ3 with run 4's labels (full LTJMM), the main RQ3 result for the Hähnel cohort. The
+numbers are unchanged; only their source is corrected. (This also explains why the "two" files matched to the last
+digit.)
 
-- **Contrast:** VaDER fast (1) vs slow (0), labels from run 16 (light). The main RQ3 result should use run 13's
-  `rq3_vader/` (labels from run 4); this run is the cross-check until that file is compared.
+- **Contrast:** VaDER fast (1) vs slow (0), labels from run 4 (full LTJMM).
 - **Checks:** same assays, censoring and QC counts as run 14.
 - **Cell sizes:** fast women 35–46 per marker (24 for CSF NfL); fast men 89–106. Much larger than the rule-based
   diffuse malignant cells (run 14).
@@ -686,7 +690,7 @@ Branch `mak/expanded-cohort` (PR #6): `export PPMI_COHORT=expanded`, then
 
 - Run 18 done: ON/OFF handling does not explain the fast fraction (39.1 % vs 40.5 %). The bootstrap run (12b) supports
   the remaining explanation: a Hähnel-sized fast group exists only in a much less stable K = 3 solution.
-- Run 13's `rq3_rule/` matches run 14. Vik to upload run 13's `rq3_vader/summary.json` and compare with run 17.
+- Run 13's `rq3_rule/` matches run 14. Run 13's `rq3_vader/` is in the Drive; it is the table logged in section 17 (corrected 28 Nov).
 - Run 12 written up (12a–12f). Optional extension: save the sex-balanced variants' labels and rerun RQ2 prognosis,
   RQ3 and RQ4 on them (12c).
 - RQ1 audit, still open: check every "VERIFY" item in `src/data/ppmi_config.py` against the PPMI data dictionary
