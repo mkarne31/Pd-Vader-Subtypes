@@ -1,21 +1,21 @@
-\Cref{tab:related} summarizes the work closest to ours.
+\Cref{tab:related} summarizes the work closest to ours. Data-driven PD subtyping has moved from cross-sectional clustering of baseline scores to models of longitudinal trajectories; VaDER~\citep{dejong2019} clusters multivariate trajectories with missing values, and \citet{hahnel2024} combined it with an LTJMM that first aligns patients on a common disease timescale, across three cohorts. Clinical, rule-based subtypes~\citep{fereshtehnejad2017} instead use baseline severity cut-offs. Studies of sex in PD progression report differences in some outcomes but not others~\citep{picillo2022}. None of these works asks whether the subtypes themselves are equally reliable for women and men, which is the gap we address.
 
-\begin{table}[htb]
+\begin{table}[!htbp]
 \centering
 \small
-\caption{Existing methods and availability work}
+\caption{Closest existing work and code availability.}
 \label{tab:related}
-\begin{tabularx}{\linewidth}{@{}p{2.3cm} Y Y p{1.9cm}@{}}
+\begin{tabularx}{\linewidth}{@{}p{2.4cm} Y Y p{1.8cm}@{}}
 \toprule
-\textbf{Work} & \textbf{What it does} & \textbf{Differences from our project}  & \textbf{code availability} \\
+\textbf{Work} & \textbf{What it does} & \textbf{Difference from our project} & \textbf{Code} \\
 \midrule
-VaDER~\cite{dejong2019} & Defines the VaDER model: a recurrent VAE with a Gaussian-mixture latent prior; clusters multivariate trajectories with missing values. Benchmarked it on PPMI and an Alzheimer's dataset & Didn't look at whether or not subtype identification were more valid (had more biological basis) in one sex versus another. & Code available  \\
+VaDER~\citep{dejong2019} & Recurrent VAE with a Gaussian-mixture latent prior; clusters multivariate trajectories with missing values; benchmarked on PPMI and an Alzheimer's cohort. & No analysis by sex; reports pooled cluster quality only. & Available \\
 \addlinespace
-H\"ahnel et al.~\cite{hahnel2024} & Identify and define PD subtypes on PPMI, ICEBERG, LuxPARK (1,124 PD patients) datasets. Validated different subtypes with biological data & Didn't look at whether or not subtype identification were more valid (had more biological basis) in one sex versus another. & Code available \\
+\citet{hahnel2024} & LTJMM + VaDER subtypes on PPMI, ICEBERG and LuxPARK (1{,}124 patients); validated with biomarkers; predicted subtypes from baseline. & Pooled over sexes; subtype prediction evaluated on full-cohort labels, not on held-out decline. & Available \\
 \addlinespace
-Rule-based subtypes~\cite{fereshtehnejad2017} & Classify disease subtypes based on rules, not generative modeling. Examples of criteria: mild motor-predominant, intermediate, diffuse malignant. & A PPMI study using this scheme found the severe subtype more common in men & Rules are public \\
+Rule-based subtypes~\citep{fereshtehnejad2017} & Mild motor-predominant, intermediate and diffuse malignant subtypes from baseline cut-offs. & No generative model; a PPMI application found the severe subtype more common in men. & Rules public \\
 \addlinespace
-
+\citet{picillo2022} & Sex differences in PPMI progression outcomes and biomarkers. & Compares outcomes by sex, not the reliability of subtypes by sex. & -- \\
 \bottomrule
 \end{tabularx}
 \end{table}

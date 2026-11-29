@@ -1,9 +1,13 @@
 \begin{itemize}
-  \item \textbf{Power.} With 135 women, intervals for prediction gaps are wider than the $\pm 0.10$ margin, so equal reliability can never be shown and only large gaps can be shown to differ (\Cref{sec:power}).
-  \item \textbf{Boundary of the fast subtype.} Its size depends on VaDER's hyperparameters (39\,\% under the published settings, 15\,\% under searched settings); we report both rather than choose.
-  \item \textbf{Lightweight reproduction.} Published hyperparameters or a 24-setting search instead of the original 360-setting search, no XGBoost, a PyTorch VaDER that differs from the original TensorFlow code in minor architectural details, and PPMI only rather than three cohorts. The RQ2 test used shorter MCMC runs than the full fit.
+  \item \textbf{Power.} Even with 358 women, the baseline-prediction and prognosis intervals still cross the $\pm 0.10$ margin; ``equal'' is shown only for stability and year-1 prediction (\Cref{sec:power}).
+  \item \textbf{Expanded cohort.} Newer patients have about 3 years of follow-up against 8--9, so their trajectories and the prognosis outcome are less precise. Legacy patients are more often fast than newer ones (36 vs.\ 26\,\%), a cohort difference we could not explain. The expanded fits used shorter MCMC runs (light; fast for the prognosis test), each checked against a longer setting on the Hähnel cohort.
+  \item \textbf{Biomarker assays and coverage.} In the expanded cohort the SAA result uses the newer 24-hour assay, not the assay of the Hähnel cohort, and the CSF markers, serum NfL and plasma p-tau217 exist only for legacy patients.
+  \item \textbf{Boundary of the fast subtype.} Its size depends on VaDER's hyperparameters (39\,\% under the published settings, 15\,\% under searched settings, 30\,\% in the expanded cohort); we report the pre-registered result and the sensitivity rather than choose.
+  \item \textbf{Shorter follow-up for fast women.} In the Hähnel cohort, fast women have less follow-up than fast men (5.2 vs.\ 7.0 years), which may blur their trajectories.
+  \item \textbf{Lightweight reproduction.} Published hyperparameters or a 24-setting search instead of the original 360-setting search, no XGBoost, a PyTorch VaDER that differs from the original TensorFlow code in minor architectural details, and PPMI only rather than three cohorts.
   \item \textbf{LTJMM adjusts for sex.} Sex is a covariate in the LTJMM, so part of any sex difference may be removed before VaDER sees the data.
-  \item \textbf{OFF-state Part~III only.} Visits with only an ON exam contribute no Part~III (15--30\,\% of annual visits from year~1).
+  \item \textbf{OFF-state Part~III only.} Visits with only an ON exam contribute no Part~III (15--30\,\% of annual visits from year~1), though a sensitivity run that uses them changes nothing.
+  \item \textbf{Rapid-decline outcome.} Top-quartile change in MDS-UPDRS II + III over 24--48 months is one choice of outcome; it mixes patient-reported and clinician-rated motor scores and ignores non-motor decline.
   \item \textbf{No ground truth.} Subtypes are model-derived and are judged by stability, prediction, biomarkers and agreement with clinical rules.
-  \item \textbf{Data version.} Results are specific to the 3~November~2026 PPMI cut (biospecimen and RBD tables downloaded 8--11~November), and the cohort is highly selected (mostly White, highly educated).
+  \item \textbf{Data version.} Results are specific to the November~2026 PPMI data cuts, and the cohort is highly selected (mostly White, highly educated).
 \end{itemize}
