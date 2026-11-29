@@ -109,6 +109,3 @@ PPMI data must never be committed, pushed, or uploaded anywhere (PPMI Data Use A
   commands in a plain terminal.
 - Models trained on PPMI, and trajectories sampled from them, count as patient-level data: do not share them.
 
-## Team
-One student (Vikram Mani), working with Claude Code on code and synthetic data. Meilin Scott and Maitreyee Karne
-contributed earlier (the evaluation fixes merged from Maitreyee's branch) 
