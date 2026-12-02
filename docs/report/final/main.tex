@@ -1,0 +1,69 @@
+\documentclass[11pt, logo, nonumbering]{preprint}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\definecolor{mydarkblue}{rgb}{0,0.08,0.45}
+\usepackage[colorlinks=true,linkcolor=mydarkblue,citecolor=mydarkblue,filecolor=mydarkblue,urlcolor=mydarkblue]{hyperref}
+\usepackage{xspace}
+\usepackage{cleveref}
+\usepackage[style=numeric-comp,maxbibnames=3,minnames=1,backend=bibtex,natbib=true,doi=false,eprint=false,url=false]{biblatex}
+\addbibresource{ref.bib}
+
+\input{pre}
+
+\newcommand{\method}{SVaDER\xspace}
+
+\begin{document}
+
+\title{Are Data-Driven Parkinson's Disease Progression Subtypes Equally Reliable for Women and Men?\\[2pt]
+\large Final Report, Generative AI for Biomedicine (Fall 2026)}
+
+\author{
+\textbf{Vikram Mani}$^{1}$ \quad
+\textbf{Meilin Scott}$^{1}$ \quad
+\textbf{Maitreyee Karne}$^{1}$ \\
+\textsuperscript{1}Carnegie Mellon University\\
+\texttt{\{vmani, mescott, mkarne\}@andrew.cmu.edu}\\
+\href{https://github.com/mkarne31/Pd-Vader-Subtypes}{\textbf{GitHub: Pd-Vader-Subtypes}}
+}
+
+\maketitle
+
+\begin{abstract}
+\input{sec/000abstract}
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+\input{sec/010intro}
+
+\section{Related Work}\label{sec:related}
+\input{sec/020related}
+
+\section{Methodology}\label{sec:method}
+\input{sec/030method}
+
+\section{Experiments}\label{sec:experiments}
+\input{sec/040experiment}
+
+\section{Analysis and Ablations}\label{sec:analysis}
+\input{sec/050analysis}
+
+\section{Conclusion and Discussion}\label{sec:conclusion}
+\input{sec/060conclusion}
+
+\section{Limitations}\label{sec:limitations}
+\input{sec/065limitations}
+
+\section{Team Member Contributions}\label{sec:contrib}
+\input{sec/068contributions}
+
+\printbibliography
+
+\appendix
+\section{Data Use, Compute and Reproducibility}\label{sec:appendix}
+\input{sec/070appendix}
+
+\end{document}

@@ -47,14 +47,21 @@ Minimum deliverable (proposal): reproduced subtypes ✓, by-sex evaluation ✓, 
 - **Paired test, calibration, risk (run 12a):** direct prediction beats the subtype (with year 1: 0.759 vs 0.676,
   p = 0.009). For real decline women are not worse: 3 of 4 gaps favour women, all inconclusive. With year 1, women
   predicted fast decline rapidly 3.8× as often as other women (men 2.1×).
+- **Expanded cohort (run 21, 1,055 patients, 358 women; PR #6):** stability equal (+0.004 [−0.007, +0.014]);
+  baseline + year-1 AUC **equal** (0.735 vs 0.743, −0.008 [−0.083, +0.061]); baseline-only AUC gap −0.049
+  [−0.131, +0.033], still inconclusive. Checks: fast share flat across follow-up lengths; original 402 keep 92 % of
+  their labels.
+- **Expanded cohort, prognosis (run 24; 272 women scored, 54 rapid):** all four by-sex gaps within ±0.06 but still
+  inconclusive (intervals about ±0.10); with year 1, direct prediction 0.795 (W) vs 0.738 (M). Baseline subtype has no
+  signal (AUC 0.52); direct beats subtype with year 1 in both sexes (−0.082, p = 3 × 10⁻⁵).
 - **Bootstrap stability (run 12b):** 96.8 %; women slightly more stable than men (+0.019 [+0.002, +0.036]) → equal.
   Fast share lower in women in all 200 resamples (−0.067 [−0.125, −0.034]).
 
 ## RQ3: biomarkers by subtype × sex
 
-- **Status:** run with the assay pins (run 13 on Vik's machine; runs 14 and 17 on Maitreyee's, written up in
-  `experiment_log.md`). Run 13's numbers still to be compared and used in the report.
-- **Result (run 17, VaDER fast vs slow; run 14 rule-based as secondary):** plasma p-tau217 is 14 % higher in fast
+- **Status:** run with the assay pins (run 13 on Vik's machine, both labellings; run 14 rule-based on Maitreyee's,
+  identical to run 13's), written up in `experiment_log.md` (run 13's VaDER table is in section 17).
+- **Result (run 13, VaDER fast vs slow with run 4's labels; run 14 rule-based as secondary):** plasma p-tau217 is 14 % higher in fast
   patients (1.14 [1.04, 1.26], q = 0.012, exploratory family), similar in both sexes. SAA: fast patients less often
   positive (OR 0.40 [0.18, 0.89], p = 0.025, q = 0.18), mostly in women (82.5 % vs 97.4 %; about 7 vs 2 negative women).
   Aβ42 lower in fast women (trend, p = 0.057). NfL: no VaDER difference, but higher in rule-based diffuse malignant
@@ -67,9 +74,12 @@ Minimum deliverable (proposal): reproduced subtypes ✓, by-sex evaluation ✓, 
   one (plasma GFAP, p-tau217).
 - **Power (synthetic):** an overall subtype difference of about 0.3 SD is detectable; a subtype × sex interaction must be
   about 0.6-0.8 SD; for SAA (about 88 % positive) only a large drop among fast women.
+- **Expanded cohort (run 22):** SAA (24-hour assay, 660 patients): fast patients less often positive, OR 0.31
+  [0.18, 0.52], q = 6 × 10⁻⁵, in both sexes; plasma p-tau217 1.16, q = 0.004; serum NfL 1.09, q = 0.076. No sex
+  interaction.
 - **Assay pins (PR #4):** CSF Aβ42, p-tau and t-tau from PROJECTID 125; plasma NfL and GFAP from the
   "Average (pg/ml)" rows; no QC exclusion (the only lab QC flags belong to assays RQ3 does not use).
-- **Left:** compare runs 14 and 17 with run 13 (assays and counts already checked on runs 14 and 17); report text.
+- **Left:** report text.
 
 ## RQ4: VaDER vs rule-based subtypes by sex
 
@@ -79,6 +89,8 @@ Minimum deliverable (proposal): reproduced subtypes ✓, by-sex evaluation ✓, 
 - **Verdict:** no sign that the method changes the sex pattern; both tilt toward men by the same amount (a moderate
   difference cannot be ruled out). The schemes agree weakly (ARI 0.03), but the VaDER-fast share rises from 25 % (mild)
   to 42 % (intermediate) to 59 % (diffuse malignant).
+- **Expanded cohort (run 23):** diffuse malignant W − M −0.025 [−0.071, +0.022]; VaDER fast W − M −0.077
+  [−0.134, −0.018] (women less often fast); rule minus VaDER +0.052 [−0.018, +0.121], not significant.
 - **Tie sensitivity (run 19):** 41 patients sit exactly at a cut-off (mostly MoCA). Counting ties as mild gives
   42 / 40 / 18 % (default 32 / 50 / 18 %; Fereshtehnejad 2017: 53 / 35 / 12 %), so ties explain about half of the gap
   in the mild share; diffuse malignant cannot change with ties. The sex gap is identical under both rules, and the
@@ -91,7 +103,7 @@ Minimum deliverable (proposal): reproduced subtypes ✓, by-sex evaluation ✓, 
 |---|---|
 | GMM baseline on baseline features | **done** (run 12e): no better than VaDER at baseline (0.546 vs 0.551); VaDER better with year 1 (0.676 vs 0.601, p = 0.007) |
 | Real vs synthetic trajectories (generative quality) | **done** (run 12d): whole cohort reproduced (AUC 0.55), subtypes and correlations not; no consistent disadvantage for women |
-| SexVaDER and sex-balanced sampling (stretch) | **done** (run 12c): SexVaDER ≈ VaDER (ARI 0.93); sex-balanced sampling changes the subtypes and narrows the women's AUC gap; all inconclusive |
+| SexVaDER and sex-balanced sampling (stretch) | **done** (runs 12c, 20, 25): conditioning on sex has no effect (ARI 0.93–0.98). Sex-balanced sampling seemed to help women with 135 women but not with 358 (expanded cohort: baseline gap widens to −0.12); not recommended |
 | Cohort table, time to treatment, LEDD by subtype × sex | **done** (run 12f) except LEDD (not in the download); fast women have shorter follow-up than fast men (5.2 vs 7.0 years) |
 | Power simulations | **done** (synthetic): [`sim_detectable_gap.md`](sim_detectable_gap.md), [`sim_power_extra.md`](sim_power_extra.md) |
 | Ablations, multimodal VaDER, Transformer encoder (stretch) | not started |

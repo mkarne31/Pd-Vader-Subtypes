@@ -1,0 +1,24 @@
+\paragraph{Problem and motivation.} Parkinson's disease (PD) progresses at very different rates across patients. Data-driven progression subtypes could improve prognosis and let clinical trials enrich for patients who are likely to decline quickly; \citet{hahnel2024} estimate that subtype enrichment could cut trial sample sizes by about 30--43\,\%. Men develop PD more often than women, and previous PPMI analyses report sex differences in some progression outcomes, such as patient-reported motor and non-motor burden, but not in others, such as OFF-medication motor scores and CSF and DaTscan biomarkers~\citep{picillo2022}. The biological basis of these differences is unclear~\citep{russillo2022}. Published subtyping results are pooled over both sexes, and in the PPMI de novo cohort about 65\,\% of patients are men~\citep{marek2018}, so a model can look reliable overall while working less well for women.
+
+\paragraph{Challenges.} Answering this question needs more than a pooled accuracy. First, ``no significant difference'' between women and men is not evidence of equal reliability: with few women, intervals are wide, so a study must fix in advance how small a gap counts as equal and check whether it can detect it. Second, the standard evaluation of progression subtypes predicts labels that were derived from each patient's full trajectory, which overstates their value for prognosis; a fair test must keep later visits out of model fitting. Third, the reference pipeline combines a Bayesian alignment model (LTJMM) and a deep generative clustering model (VaDER), both of which must be reproduced before any by-sex question can be asked.
+
+\paragraph{Our approach.} We re-implemented the LTJMM + VaDER pipeline of \citet{hahnel2024}, judged the reproduction against criteria fixed before the first run, and evaluated every reliability measure by sex with a pre-set equivalence margin. When simulations and the first results showed that PPMI's published cohort was too small to settle the question, we built an expanded PPMI cohort with 2.6 times as many women and repeated the analyses.
+
+\paragraph{Research questions.}
+\begin{enumerate}[label=\textbf{RQ\arabic*.}, leftmargin=*]
+  \item Can we reproduce the fast and slow progression subtypes of~\citet{hahnel2024} on PPMI?
+  \item Are the subtypes equally reliable for women and men within a pre-set margin: above all, does a subtype assigned from early visits forecast real decline in held-out patients equally well, and are the subtypes equally stable and equally predictable from early visits?
+  \item Do subtypes differ in biomarkers that were never model inputs, and do these differences depend on sex?
+  \item Do VaDER subtypes and rule-based clinical subtypes~\citep{fereshtehnejad2017} distribute women and men differently?
+\end{enumerate}
+
+\paragraph{Contributions.}
+\begin{enumerate}
+  \item An independent, tested reproduction of the LTJMM + VaDER pipeline (Python, Stan, PyTorch), judged against pre-set criteria and robust to MCMC length, computer and medication-state handling.
+  \item A by-sex reliability framework with a pre-registered $\pm 0.10$ equivalence margin, patient-bootstrap intervals, a leakage-free (cross-fitted) prognosis test and simulations of what each cohort can detect.
+  \item An expanded PPMI cohort (1{,}055 patients, 358 women) on which stability and year-1 subtype prediction are shown to be \emph{equal} for women and men, with checks that the subtypes are not driven by follow-up length or cohort composition.
+  \item Biomarker validation (SAA and plasma p-tau217 differ between subtypes in both sexes) and a comparison with rule-based clinical subtypes, both by sex.
+  \item \method, a sex-conditioned VaDER, with and without sex-balanced sampling: a negative result that only became clear with the larger cohort.
+\end{enumerate}
+
+\paragraph{Changes since the midterm.} We completed the cross-fitted prognosis test (RQ2), the biomarker analysis (RQ3) and the rule-based comparison (RQ4); ran \method, the generative-quality check, a GMM baseline and patient-bootstrap stability; added robustness runs (a second computer, ON-medication exams); and added the expanded cohort. Following midterm feedback, we refitted the LTJMM without sex, made the leakage-free prognosis test the main RQ2 result, and rewrote the related work around subgroup validity. We also added a sex-flip test of \method and a re-clustering of SAA-positive patients.

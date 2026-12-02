@@ -1,0 +1,214 @@
+\subsection{Setup}
+\Cref{tab:cohorts} compares the two cohorts; \Cref{fig:cohort} shows the selection of the Hähnel cohort (402 patients; \citet{hahnel2024} had 409). Every LTJMM fit converged ($\hat R \le 1.018$, no divergent transitions). The full Hähnel-cohort fit took 4.5\,h on a 10-core laptop; the expanded light fit took 10\,h and its cross-fitted prognosis test about 20\,h on an 8-core laptop. All code was verified on made-up PPMI-format data (automated tests) and through code reviews before the first real run. All reported numbers are cohort-level aggregates.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{The two cohorts. Counts of patients after each inclusion rule, and follow-up.}
+\label{tab:cohorts}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Step} & \textbf{Hähnel cohort} & \textbf{Expanded cohort} \\
+\midrule
+PD cohort with a baseline visit & 1{,}802 & 1{,}802 \\
+Enrolment window & 2010--2013: 432 & 2010--2026: 1{,}802 \\
+Not enrolled in a genetic cohort & (none in window) & 1{,}442 \\
+Diagnosis $\le 2$ years before baseline & 420 & 1{,}236 \\
+Hoehn \& Yahr $\le 2$ & 418 & 1{,}195 \\
+Untreated, age $> 30$, sex recorded & 418 & 1{,}120 \\
+$\ge 2$ visits with data & \textbf{402} & \textbf{1{,}055} \\
+\midrule
+Women / men & 135 / 267 & 358 / 697 \\
+Visits used & through 2020 & through 2026 \\
+Median follow-up & 7.0 years & legacy 8--9 / newer 3.0 years \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.55\linewidth]{fig_cohort_flow}
+\caption{Selection of the Hähnel cohort (counts only; 3~November download). The 8~November download used for the later runs differs only before the enrolment window (1{,}802 patients with a baseline visit) and gives the same 402 patients.}
+\label{fig:cohort}
+\end{figure}
+
+\paragraph{Who is in the fast subtype.} \Cref{tab:table1} describes the Hähnel cohort at baseline. Fast patients are older and already worse on non-motor scores (MDS-UPDRS~I, SCOPA-AUT) more than on motor ones, and start dopaminergic treatment earlier (log-rank $p = 0.011$), with no difference between women and men in time to treatment ($p \ge 0.78$). Fast women are younger and less impaired than fast men, and have shorter follow-up (median 5.2 vs.\ 7.0 years), which we return to in \Cref{sec:limitations}.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Baseline characteristics by subtype and sex, Hähnel cohort (median [IQR]; SMD: standardised difference women $-$ men within the fast subtype).}
+\label{tab:table1}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+ & \textbf{Slow (244)} & \textbf{Fast (158)} & \textbf{Fast women (48)} & \textbf{Fast men (110)} \\
+\midrule
+Women & 35.7\,\% & 30.4\,\% & & \\
+Age at baseline & 61.1 [53.6, 67.9] & 65.1 [57.1, 70.6] & 62.0 & 66.1 (SMD $-0.38$) \\
+Years diagnosis to baseline & 0.3 [0.2, 0.7] & 0.3 [0.2, 0.6] & 0.3 & 0.3 \\
+Hoehn \& Yahr stage 2 & 54.1\,\% & 59.5\,\% & 56.2\,\% & 60.9\,\% \\
+MDS-UPDRS I & 4 [2, 6] & 6 [4, 9] & 6 & 6 \\
+MDS-UPDRS II & 4 [2, 7] & 6 [4, 10] & 5.5 & 6.5 \\
+MDS-UPDRS III & 19 [14, 25] & 21 [15, 28] & 18.5 & 21 (SMD $-0.24$) \\
+MoCA & 28 [26, 29] & 27 [25, 29] & 28 & 27 (SMD $+0.37$) \\
+SCOPA-AUT & 7 [4, 11] & 10 [7, 15] & 9 & 11 (SMD $-0.40$) \\
+Visits with data & 14 [12, 15] & 13 [10, 15] & 12 & 13 (SMD $-0.35$) \\
+Follow-up (years) & 7.0 [6.0, 8.0] & 6.1 [4.1, 7.9] & 5.2 & 7.0 (SMD $-0.48$) \\
+Median years to treatment & 1.6 & 1.4 & 1.4 & 1.4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{RQ1: reproduction of \citet{hahnel2024}}
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Reproduction against the pre-registered criteria. Hähnel cohort: full LTJMM fit. Expanded cohort: light fit, shown for comparison (not part of the reproduction).}
+\label{tab:repro}
+\begin{tabular}{@{}llllll@{}}
+\toprule
+\textbf{Metric} & \textbf{Ours} & \textbf{\citet{hahnel2024}} & \textbf{Criterion} & \textbf{Met} & \textbf{Expanded} \\
+\midrule
+Patients & 402 & 409 & near 409 & yes & 1{,}055 \\
+Subtypes $K$ & 2 & 2 & $K=2$ & yes & 2 \\
+Fast / slow & 158 / 244 & 74 / 335 & & & 315 / 740 \\
+Fast fraction & 39\,\% & 18\,\% & 10--30\,\% & \textbf{no} & 30\,\% \\
+Fast faster on & 7 of 7 & 7 of 7 & $\ge 5$ of 7 & yes & 7 of 7 \\
+Men in fast vs.\ slow & 69.6 vs.\ 64.3\,\% & 73.0 vs.\ 65.4\,\% & men over-repr. & yes & 72.1 vs.\ 63.5\,\% \\
+Baseline AUC & 0.685 & 0.68$^{a}$ & within 0.08 & yes & 0.641 \\
+Baseline + 1 visit AUC & 0.728 & 0.79 & within 0.08 & yes & 0.743 \\
+\bottomrule
+\multicolumn{6}{@{}l@{}}{\footnotesize $^{a}$Best of logistic regression, random forest and XGBoost; ours is logistic regression.}
+\end{tabular}
+\end{table}
+
+Five of the six criteria are met (\Cref{tab:repro}, \Cref{fig:repro}). $K=2$ is chosen by prediction strength (0.725 vs.\ 0.510 for permuted labels). The fast subtype declines faster on all seven outcomes (\Cref{fig:traj}); the largest separations at $+10$ years are in MDS-UPDRS~I--II (2.6~SD), PIGD, SCOPA-AUT and cognition (2.2~SD, with almost no cognitive decline in the slow subtype), the smallest in MDS-UPDRS~IV (0.9~SD). Men are over-represented in the fast subtype by a similar margin as in the original, and the subtype is predicted from the baseline visit at the published AUC. The criterion not met is the size of the fast subtype (39\,\% vs.\ 18\,\%), examined in \Cref{sec:hyper}.
+
+The result is robust: light refits on two different computers (166 and 163 fast patients against 158; AUCs within 0.015) and a refit that keeps ON-medication Part~III exams (157 fast, 39.1\,\%) give the same answer on every criterion. In the expanded cohort the fast subtype is smaller (30\,\%) and its sex composition is closer to the published one (72.1 vs.\ 63.5\,\% men).
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{fig_reproduction}
+\caption{Reproduction against \citet{hahnel2024}, Hähnel cohort. (a) Share of patients in the fast subtype; the band is the pre-set criterion; the third bar is the fastest cluster of the three-cluster solution found by the hyperparameter search. (b) Men in each subtype. (c) AUC for predicting the subtype from early visits.}
+\label{fig:repro}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{fig_trajectories}
+\caption{Mean outcome progression score per subtype on the common disease timescale (Hähnel cohort). Scores are in units of the SD across patients at the reference time; higher is worse for every outcome.}
+\label{fig:traj}
+\end{figure}
+
+\subsection{RQ2: reliability by sex}
+
+\paragraph{Main test: leakage-free prognosis.} The question that matters clinically is whether a patient's subtype, assigned without seeing their later visits, forecasts how fast they actually decline, and whether it does so equally well for women and men. \Cref{tab:rq2} shows the pooled out-of-fold AUCs for real later decline in held-out patients. In the Hähnel cohort, 331 patients have an outcome and 85 are rapid progressors (24 of 105 women, 61 of 226 men); in the expanded cohort, 807 and 202 (54 of 272 women, 148 of 535 men). Every fold's LTJMM converged.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Cross-fitted prognosis: AUC for later rapid decline in held-out patients, women $-$ men gap with 95\,\% bootstrap interval. Every by-sex verdict is inconclusive.}
+\label{tab:rq2}
+\begin{tabular}{@{}lrrrl@{}}
+\toprule
+\textbf{Score} & \textbf{All} & \textbf{Women} & \textbf{Men} & \textbf{Gap W $-$ M [95\,\% CI]} \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Hähnel cohort (331 scored; base rate 25.7\,\%)}} \\
+Subtype, baseline & 0.551 & 0.580 & 0.535 & $+0.045$ [$-0.112$, $+0.195$] \\
+Subtype, baseline + year 1 & 0.676 & 0.728 & 0.652 & $+0.077$ [$-0.073$, $+0.211$] \\
+Direct, baseline & 0.625 & 0.606 & 0.634 & $-0.028$ [$-0.180$, $+0.127$] \\
+Direct, baseline + year 1 & 0.759 & 0.825 & 0.727 & $+0.097$ [$-0.047$, $+0.219$] \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Expanded cohort (807 scored; base rate 25.0\,\%)}} \\
+Subtype, baseline & 0.519 & 0.479 & 0.533 & $-0.054$ [$-0.151$, $+0.049$] \\
+Subtype, baseline + year 1 & 0.675 & 0.657 & 0.675 & $-0.018$ [$-0.113$, $+0.072$] \\
+Direct, baseline & 0.584 & 0.548 & 0.589 & $-0.041$ [$-0.147$, $+0.069$] \\
+Direct, baseline + year 1 & 0.757 & 0.795 & 0.738 & $+0.056$ [$-0.025$, $+0.134$] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{The baseline subtype carries almost no prognostic signal.} In the expanded cohort its AUC is 0.519, and patients predicted fast at baseline declined rapidly as often as the others (25.4 vs.\ 24.8\,\%, risk ratio 1.02). With year-1 data it does carry signal (risk ratio 2.20: women 1.73, men 2.34). \textbf{Predicting decline directly is better than going through the subtype}: in the expanded cohort by $-0.064$ at baseline ($p = 0.034$) and $-0.082$ with year 1 ($p < 0.001$), significant in women ($p < 0.001$) and in men ($p = 0.007$); in the Hähnel cohort by $-0.074$ ($p = 0.048$) and $-0.083$ ($p = 0.009$), significant only in men. Year-1 data adds 0.16--0.17 AUC to both scores in the expanded cohort (0.12--0.13 in the Hähnel cohort). \textbf{By sex, prognosis is not worse for women}: every gap in the expanded cohort is within $\pm 0.06$, the intervals shrink from about $\pm 0.15$ to about $\pm 0.10$, and with year-1 data direct prediction is better for women (0.795 vs.\ 0.738); but every interval still crosses the margin, so all verdicts remain inconclusive.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Reliability of the full-cohort subtypes by sex (women $-$ men, 95\,\% bootstrap interval, $\pm 0.10$ margin).}
+\label{tab:sex}
+\begin{tabularx}{\linewidth}{@{}p{3.3cm}lYl@{}}
+\toprule
+\textbf{Measure} & \textbf{Women / men} & \textbf{Gap [95\,\% CI]} & \textbf{Verdict} \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Hähnel cohort (135 women, 267 men)}} \\
+Stability, 20 seeds & 99.0 / 97.8\,\% & $+0.012$ [$-0.002$, $+0.025$] & equal \\
+Stability, 200 bootstraps & 98.0 / 96.1\,\% & $+0.019$ [$+0.002$, $+0.036$] & equal \\
+Baseline AUC & 0.574 / 0.723 & $-0.149$ [$-0.273$, $-0.022$] & inconclusive \\
+Baseline + year-1 AUC & 0.636 / 0.763 & $-0.127$ [$-0.245$, $-0.009$] & inconclusive \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Expanded cohort (358 women, 697 men)}} \\
+Stability, 20 seeds & 97.9 / 97.5\,\% & $+0.004$ [$-0.007$, $+0.014$] & equal \\
+Baseline AUC & 0.604 / 0.653 & $-0.049$ [$-0.131$, $+0.033$] & inconclusive \\
+Baseline + year-1 AUC & 0.735 / 0.743 & $-0.008$ [$-0.083$, $+0.061$] & \textbf{equal} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Secondary: stability and full-cohort prediction.} These measures use the subtypes fitted on the whole cohort, so the prediction AUCs measure how well the subtype can be recovered from early visits (a reproduction metric), not prognosis. \textbf{Stability is equal for women and men} in both cohorts and under both kinds of rerun; under resampling, women are even slightly more stable (\Cref{tab:sex}). \textbf{Prediction from early visits looked worse for women in the Hähnel cohort but not in the expanded one.} In the Hähnel cohort the subtype of women was predicted less well in all eight model, feature and fit comparisons, by 0.13--0.15 AUC in the main result, but both intervals cross the $-0.10$ margin (inconclusive). With 2.6 times as many women, the year-1 gap is $-0.008$ with an interval inside the margin, so year-1 prediction is \emph{equal}; the baseline gap shrinks to $-0.049$, with an interval that still just crosses the margin (\Cref{fig:gaps}). The large gap in the Hähnel cohort was therefore mostly small-sample noise: in the larger cohort women's AUCs rose and men's fell.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{fig_gaps_two_cohorts}
+\caption{Women-minus-men gaps with 95\,\% bootstrap intervals in the Hähnel cohort (blue circles) and the expanded cohort (orange squares). The shaded band is the pre-set $\pm 0.10$ margin: an interval entirely inside it means ``equal''. Top: the full-cohort subtype. Bottom: forecasting real later decline in held-out patients.}
+\label{fig:gaps}
+\end{figure}
+
+\paragraph{Checks on the expanded cohort.} Newer patients have much shorter follow-up, so we checked that the subtypes do not simply sort patients by how long they were followed. The fast share is flat across follow-up length (30.4\,\%, 28.6\,\%, 32.6\,\% and 29.4\,\% for under 2, 2--4, 4--6 and over 6 years). Legacy patients are more often fast than newer ones (35.6 vs.\ 26.3\,\%), which follow-up does not explain and which we read as a cohort difference. The sex pattern is the same in both parts (legacy: women 29.6 vs.\ men 38.6\,\% fast; newer: 21.5 vs.\ 28.8\,\%), and 92.0\,\% of the legacy patients keep the subtype they had in the Hähnel-cohort fit (adjusted Rand index 0.71).
+
+\subsection{RQ3: biomarkers by subtype and sex}
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Baseline biomarkers, fast vs.\ slow (ratio for log-scale markers, difference in pg/mL for A$\beta_{42}$, odds ratio for SAA), adjusted for age and years since diagnosis; $q$: FDR-adjusted within family. Hähnel cohort: labels from the full fit. Int.\ $q$: subtype $\times$ sex interaction, expanded cohort. $^{\dagger}$Exploratory family.}
+\label{tab:rq3}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrlrlr@{}}
+\toprule
+ & \multicolumn{2}{c}{\textbf{Hähnel cohort}} & \multicolumn{3}{c}{\textbf{Expanded cohort}} \\
+\cmidrule(lr){2-3}\cmidrule(l){4-6}
+\textbf{Marker} & \textbf{n} & \textbf{Fast vs.\ slow [95\,\% CI] ($q$)} & \textbf{n} & \textbf{Fast vs.\ slow [95\,\% CI] ($q$)} & \textbf{Int.\ $q$} \\
+\midrule
+CSF SAA positive & 343 & 0.40 [0.18, 0.89] (0.18) & 660 & \textbf{0.31 [0.18, 0.52] ($<$0.001)} & 0.83 \\
+CSF A$\beta_{42}$ & 385 & $-68.8$ [$-153.2$, $+15.6$] (0.38) & 385 & $-79.7$ [$-166.0$, $+6.5$] (0.16) & 0.55 \\
+CSF p-tau & 390 & 1.01 [0.95, 1.09] (0.91) & 390 & 1.02 [0.95, 1.09] (0.76) & 0.55 \\
+CSF total tau & 390 & 1.00 [0.94, 1.07] (0.92) & 390 & 1.01 [0.94, 1.08] (0.83) & 0.55 \\
+CSF NfL & 210 & 1.03 [0.92, 1.15] (0.91) & 210 & 1.07 [0.96, 1.20] (0.30) & 0.55 \\
+Serum NfL & 369 & 1.05 [0.98, 1.13] (0.44) & 369 & 1.09 [1.01, 1.18] (0.08) & 0.99 \\
+Plasma NfL & 361 & 1.01 [0.94, 1.09] (0.91) & 543 & 1.04 [0.98, 1.11] (0.30) & 0.83 \\
+Plasma GFAP$^{\dagger}$ & 361 & 1.05 [0.95, 1.15] (0.34) & 543 & 1.05 [0.97, 1.14] (0.26) & 0.39 \\
+Plasma p-tau217$^{\dagger}$ & 341 & \textbf{1.14 [1.04, 1.26] (0.012)} & 341 & \textbf{1.16 [1.06, 1.28] (0.004)} & 0.39 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Fast progressors are less often SAA-positive and have higher plasma p-tau217} (\Cref{tab:rq3}). In the expanded cohort, 82.6\,\% of fast men and 74.1\,\% of fast women are SAA-positive, against 94.0\,\% and 91.5\,\% of slow men and women (odds ratio 0.33 in men, 0.27 in women). In the Hähnel cohort the same direction was nominal and seemed confined to women (82.5 vs.\ 97.4\,\%), resting on only a few SAA-negative women; with 660 patients it is clear in both sexes. Plasma p-tau217 is 14--16\,\% higher in fast patients. No marker shows a subtype $\times$ sex interaction ($q \ge 0.39$). Two cautions: the expanded cohort's largest SAA group is the newer 24-hour Amprion assay (660 patients), not the assay used in the Hähnel cohort (343); and the CSF markers, serum NfL and plasma p-tau217 exist only for legacy patients, so for them the expanded analysis is the same patients with updated labels, not new evidence. With the rule-based diffuse malignant subtype as the grouping instead, NfL is the only signal (serum 1.14 [1.03, 1.25], $q = 0.058$; higher in all three sample types) and SAA and p-tau217 show no difference.
+
+\subsection{RQ4: VaDER vs.\ rule-based subtypes}
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Share of women and men in each scheme's most severe subtype (same patients within each cohort).}
+\label{tab:rq4}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Scheme} & \textbf{Women} & \textbf{Men} & \textbf{Gap W $-$ M [95\,\% CI]} \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Hähnel cohort (399 classified)}} \\
+Rule-based, diffuse malignant & 13.5\,\% & 19.5\,\% & $-0.060$ [$-0.135$, $+0.015$] \\
+VaDER, fast & 36.1\,\% & 41.4\,\% & $-0.053$ [$-0.154$, $+0.049$] \\
+Rule $-$ VaDER & & & $-0.008$ [$-0.132$, $+0.113$] \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Expanded cohort (1{,}041 classified)}} \\
+Rule-based, diffuse malignant & 16.5\,\% & 19.0\,\% & $-0.025$ [$-0.071$, $+0.022$] \\
+VaDER, fast & 24.8\,\% & 32.5\,\% & $\mathbf{-0.077}$ [$-0.134$, $-0.018$] \\
+Rule $-$ VaDER & & & $+0.052$ [$-0.018$, $+0.121$] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In the Hähnel cohort both schemes place men slightly more often in their severe group, by about the same amount (\Cref{tab:rq4}). In the expanded cohort, women are significantly less often in VaDER's fast subtype (interval excludes zero), while the rule-based severe group tilts toward men less ($-0.025$, a narrow interval). The difference between the schemes is not significant, but the data allow VaDER's tilt toward men to be up to 12 points larger. The rule-based split is 32 / 50 / 18\,\% (mild / intermediate / diffuse malignant) in the Hähnel cohort and 30 / 52 / 18\,\% in the expanded one. Agreement between the schemes is weak (adjusted Rand index 0.03 and 0.02), but the share of VaDER-fast patients rises steadily across the rule-based subtypes: 25, 42 and 59\,\% in the Hähnel cohort, and 21, 31 and 43\,\% in the expanded one.
