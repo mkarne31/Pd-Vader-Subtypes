@@ -23,9 +23,15 @@ live outside the repo in `$PPMI_RESULTS_DIR` (patient-level files; never commit)
 | 14 | 15 Nov | RQ3 with rule-based labels on Maitreyee's laptop (08 Nov download), assay pins | `rq3_rule/` (Maitreyee) |
 | 15 | 22 Nov | CmdStan set up on Windows; `check_data`; `--quick` crash check (Maitreyee's laptop) | `rq1_quick/` (Maitreyee) |
 | 16 | 22–23 Nov (231 min) | Independent RQ1 light rerun on Maitreyee's laptop (RQ1 audit) | `rq1_light/` (Maitreyee) |
-| 17 | 23 Nov | RQ3 with VaDER labels from run 16 | `rq3_vader_light/` (Maitreyee) |
+| 17 | (not run) | Withdrawn: the file logged here was run 13's `rq3_vader/` (see section 17) | none |
 | 18 | 23 Nov (346 min) | RQ1 ON/OFF Part III sensitivity, light LTJMM (`--keep-on-part3`) | `rq1_light_onpart3/` (Maitreyee) |
 | 19 | 23 Nov | RQ4 with VaDER labels from run 16, both tie rules | `rq4_light/`, `rq4_light_tiesmild/` (Maitreyee) |
+| 20 | 23 Nov | SexVaDER vs VaDER (4 variants) on run 16's LTJMM fit | `sexvader_light/` (Maitreyee) |
+| 21 | 23–24 Nov (608 min) | RQ1 on the expanded cohort (PPMI 2.0 added, genetic enrollees excluded; PR #6), light LTJMM | `rq1_light_expanded/` (Maitreyee) |
+| 22 | 24 Nov | RQ3 on the expanded cohort, labels from run 21 | `rq3_vader_expanded/` (Maitreyee) |
+| 23 | 24 Nov | RQ4 on the expanded cohort, labels from run 21 (both tie rules) | `rq4_expanded/` (Maitreyee) |
+| 24 | 24–25 Nov (about 20 h) | RQ2 prognosis on the expanded cohort, `fast` LTJMM, `--parallel 2` | `rq2_fast_expanded/` (Maitreyee) |
+| 25 | 24 Nov | SexVaDER vs VaDER (4 variants) on the expanded cohort (run 21's fit) | `sexvader_expanded/` (Maitreyee) |
 
 ---
 
@@ -279,8 +285,9 @@ variant's own fast subtype (nested-CV logistic regression), pooled out-of-fold.
 | SexVaDER + balanced | 26.7 / 27.3 % | 0.57 | −0.006 equal | 0.603 / 0.701, −0.099 [−0.236, +0.034] | 0.629 / 0.723, −0.094 [−0.230, +0.042] |
 
 - **Reading:**
-  - Conditioning on sex alone barely changes the subtypes (ARI 0.93, 98 % same fast/slow). The gap narrows mostly
-    because men's AUC drops (0.723 → 0.698), not because women's rises (0.574 → 0.583).
+  - Conditioning on sex alone barely changes the subtypes (ARI 0.93, 98 % same fast/slow). Here the gap narrows
+    mostly because men's AUC drops (0.723 → 0.698), not because women's rises (0.574 → 0.583); run 20 does not
+    reproduce even that (gap −0.134 → −0.128), so conditioning alone has no effect.
   - Sex-balanced sampling changes the subtypes (ARI ≈ 0.5), shrinks the fast group to 25–27 %, raises women's AUC
     (baseline 0.618, year 1 0.694) and nearly closes the year-1 gap (−0.026). With SexVaDER + balanced, women and men
     are equally often fast (26.7 vs 27.3 %).
@@ -367,8 +374,9 @@ python -m src.pipelines.rq3_biomarkers --labels rule --subtypes .../rq4/rule_sub
 
 - **`rq3_rule/`:** identical to run 14 (differences only in the 13th–15th decimal), so the rule-based RQ3 is
   confirmed on two machines; results in run 14.
-- **`rq3_vader/`:** not in the shared Drive folder as of 23 Nov (to upload). Until then run 17 (labels from run 16,
-  which differ from run 4's by a few patients) stands in for it.
+- **`rq3_vader/`:** in the shared Drive folder (uploaded by Vik). VaDER fast vs slow with run 4's labels: this is the
+  main RQ3 result for the Hähnel cohort. Its results table is in section 17 (logged there by mistake on 23 Nov as a
+  run on Maitreyee's laptop; corrected 28 Nov).
 
 ## 14. RQ3 with rule-based labels (Maitreyee's laptop), 15 Nov
 
@@ -422,12 +430,15 @@ and a second machine reproduce RQ1 end to end).
   Every metric within about 0.015 and the same verdict on all six criteria: RQ1 is robust to machine, OS and MCMC length.
 - **LTJMM:** `rhat_ok` true.
 
-## 17. RQ3 with VaDER labels from run 16, 23 Nov
+## 17. Withdrawn; results below are run 13's `rq3_vader/` (Vik's machine, labels from run 4)
 
-`python -m src.pipelines.rq3_biomarkers --labels vader --subtypes ~/PPMI/results/rq1_light/subtypes.csv --out ~/PPMI/results/rq3_vader_light`
+**Correction (28 Nov):** no run 17 happened. The `summary.json` logged here on 23 Nov came from the shared Drive
+(`rq3_vader/`, uploaded by Vik), not from Maitreyee's laptop: there is no `rq3_vader_light/` folder there. So the
+table below is run 13's VaDER RQ3 with run 4's labels (full LTJMM), the main RQ3 result for the Hähnel cohort. The
+numbers are unchanged; only their source is corrected. (This also explains why the "two" files matched to the last
+digit.)
 
-- **Contrast:** VaDER fast (1) vs slow (0), labels from run 16 (light). The main RQ3 result should use run 13's
-  `rq3_vader/` (labels from run 4); this run is the cross-check until that file is compared.
+- **Contrast:** VaDER fast (1) vs slow (0), labels from run 4 (full LTJMM).
 - **Checks:** same assays, censoring and QC counts as run 14.
 - **Cell sizes:** fast women 35–46 per marker (24 for CSF NfL); fast men 89–106. Much larger than the rule-based
   diffuse malignant cells (run 14).
@@ -500,6 +511,165 @@ python -m src.pipelines.rq4_rule_based --vader ~/PPMI/results/rq1_light/subtypes
 - **Conclusion:** RQ4 holds under both tie rules and with either set of VaDER labels. RQ4 complete. Left: check which
   tie convention Fereshtehnejad 2017 uses and make it the main split.
 
+## 20. SexVaDER vs VaDER on run 16's fit (Maitreyee's laptop), 23 Nov
+
+`python -m src.pipelines.sexvader --rq1 ~/PPMI/results/rq1_light --data-dir "$PPMI_DATA_DIR" --out ~/PPMI/results/sexvader_light`
+
+Same four variants as run 12c, on run 16's light LTJMM fit and labels. Run 12c values in brackets.
+
+| Variant | Fast W / M | ARI vs RQ1 | Stability gap | Baseline AUC W / M, gap [95 % CI] | Year-1 AUC W / M, gap [95 % CI] |
+|---|---|---|---|---|---|
+| plain | 37.0 / 42.3 % | 1.00 | +0.013 equal | 0.573 / 0.707, −0.134 [−0.257, −0.007] (−0.149) | 0.629 / 0.743, −0.114 [−0.234, +0.006] (−0.127) |
+| plain + balanced | 22.2 / 26.2 % | 0.47 (0.51) | −0.007 equal | 0.620 / 0.715, −0.095 [−0.236, +0.044] (−0.088) | 0.699 / 0.730, −0.032 [−0.168, +0.103] (−0.026) |
+| SexVaDER | 37.0 / 43.8 % | 0.96 (0.93) | +0.013 equal | 0.576 / 0.704, −0.128 [−0.249, −0.003] (−0.115) | 0.643 / 0.746, −0.104 [−0.222, +0.015] (−0.088) |
+| SexVaDER + balanced | 25.9 / 27.3 % | 0.52 (0.57) | −0.006 equal | 0.590 / 0.694, −0.104 [−0.245, +0.032] (−0.099) | 0.627 / 0.717, −0.090 [−0.230, +0.051] (−0.094) |
+
+- **Replicates run 12c:** sex-balanced sampling changes the subtypes (ARI ≈ 0.5), shrinks the fast group to about
+  25 %, raises women's AUC (baseline 0.57 → 0.62, year 1 0.63 → 0.70) and nearly closes the year-1 gap. With
+  SexVaDER + balanced, women and men are equally often fast (25.9 vs 27.3 %). Stability equal for all four; every
+  AUC verdict inconclusive.
+- **Does not replicate:** the small narrowing with SexVaDER alone (here −0.134 → −0.128; men's AUC 0.707 → 0.704).
+- **Conclusion:** conditioning on sex has no effect; sex-balanced sampling is what helps women, on two machines and
+  two LTJMM fits. Same caveat as 12c: each variant is scored on its own subtype, not on real decline.
+
+## 21. RQ1 on the expanded cohort (Maitreyee's laptop), 23–24 Nov (608 min)
+
+Branch `mak/expanded-cohort` (PR #6): `export PPMI_COHORT=expanded`, then
+`python -m src.pipelines.rq1_reproduce --ltjmm light`.
+
+- **Why:** the by-sex verdicts were inconclusive because of the number of women (power simulation: about 2.25× as
+  many needed). A quick feasibility run (`rq1_quick_ppmi2`, 22 Nov) showed that widening the enrollment window
+  gives 1,098 patients and 375 women.
+- **Cohort:** same rules as Hähnel's except enrollment 2010–2026 (adds PPMI 2.0, mostly 2021–2024), visits to 2026,
+  and genetic-cohort enrollees (LRRK2, GBA, SNCA, PRKN, PINK1 flags) excluded. Steps: 1,802 with baseline → 1,442 not
+  genetic → 1,236 diagnosis ≤ 2 years → 1,195 H&Y ≤ 2 → 1,120 untreated → **1,055 with ≥ 2 visits (358 women,
+  2.65× the 135)**. New patients have about 3 years of follow-up (median), against 8–9 in the original 402.
+- **LTJMM:** R-hat 1.015 (all), population 1.006; 0 divergences; `rhat_ok` true. 48,548 observations.
+- **K:** K = 2 (PS 0.785 vs null 0.523).
+- **Subtypes:** 315 fast / 740 slow (29.9 %); women 24.6 % fast, men 32.6 %; men 72.1 % of fast vs 63.5 % of slow
+  (Hähnel: 18 %, 73.0 / 65.4 %); fast faster on 7/7 outcomes.
+- **Prediction:** baseline AUC 0.641 ± 0.039; + year 1 0.743 ± 0.033 (Hähnel 0.68 / 0.79).
+
+| By sex (W − M) | Hähnel cohort (run 4, 135 women) | Expanded (358 women) |
+|---|---|---|
+| Stability | +0.012 [−0.002, +0.025] → equal | +0.004 [−0.007, +0.014] → equal |
+| Baseline AUC (W / M) | 0.574 / 0.723, −0.149 [−0.273, −0.022] → inconclusive | 0.604 / 0.653, −0.049 [−0.131, +0.033] → inconclusive |
+| Year-1 AUC (W / M) | 0.636 / 0.763, −0.127 [−0.245, −0.009] → inconclusive | 0.735 / 0.743, −0.008 [−0.083, +0.061] → **equal** |
+
+- **Checks (counts only, `expanded_check.py`):**
+  - Fast share by follow-up length: < 2 y 30.4 % (n 115), 2–4 y 28.6 % (430), 4–6 y 32.6 % (224), 6 y+ 29.4 % (286).
+    Flat, so the subtypes are not driven by follow-up length.
+  - Original vs new patients: 35.6 % vs 26.3 % fast. Not explained by follow-up length (above), so probably a
+    cohort difference (PPMI 2.0 patients milder or earlier).
+  - Sex pattern in both parts: original women 29.6 % vs men 38.6 %; new women 21.5 % vs men 28.8 %.
+  - The original 402 keep their run-16 label in 92.0 % (ARI 0.71).
+- **Conclusion:** with 2.65× the women, subtype stability is equal and predicting the subtype from baseline + year 1
+  is **equal** for women and men; from baseline alone the gap shrinks to −0.05 but stays inconclusive (lower bound
+  −0.13). The large gap in the Hähnel cohort was mostly small-sample noise. The fast fraction (30 %) and the sex split
+  of the subtypes come closer to Hähnel's.
+- **Next on this cohort:** RQ2 prognosis (331 women with ≥ 2 years of follow-up, against 105 now), RQ3, RQ4,
+  SexVaDER, using `PPMI_COHORT=expanded` and `--out` folders ending in `_expanded`.
+
+## 22. RQ3 on the expanded cohort (labels from run 21), 24 Nov
+
+`PPMI_COHORT=expanded python -m src.pipelines.rq3_biomarkers --labels vader --subtypes .../rq1_light_expanded/subtypes.csv --out .../rq3_vader_expanded`
+
+- **Assays:** as runs 14 and 17 except **SAA: the largest baseline group is now Amprion-24h (project 237, 660
+  patients)**, not project 155 (359), because PPMI 2.0 uses the 24-hour assay. Plasma NfL and GFAP have 543 patients.
+  The CSF markers, serum NfL and plasma p-tau217 have the same patients as before (n 340–390, the original cohort),
+  so for them this run is the original patients with run 21's labels, not an independent sample.
+- **Cell sizes (fast women):** 20–54 per marker.
+
+| Marker (family) | n | Fast vs slow [95 % CI] | p | q | Men | Women | Interaction p (q) |
+|---|---|---|---|---|---|---|---|
+| CSF Aβ42 (primary) | 385 | −79.7 [−166.0, +6.5] | 0.070 | 0.163 | −50.2 | −147.0 (p 0.064) | 0.309 (0.548) |
+| CSF p-tau | 390 | 1.02 [0.95, 1.09] | 0.652 | 0.760 | 0.99 | 1.09 | 0.204 (0.548) |
+| CSF t-tau | 390 | 1.01 [0.94, 1.08] | 0.833 | 0.833 | 0.98 | 1.08 | 0.199 (0.548) |
+| CSF NfL | 210 | 1.07 [0.96, 1.20] | 0.216 | 0.303 | 1.03 | 1.17 | 0.313 (0.548) |
+| Serum NfL | 369 | 1.09 [1.01, 1.18] | 0.022 | 0.076 | 1.09 (p 0.057) | 1.09 (p 0.199) | 0.988 (0.988) |
+| Plasma NfL | 543 | 1.04 [0.98, 1.11] | 0.192 | 0.303 | 1.05 | 1.02 | 0.638 (0.833) |
+| SAA positive (OR) | 660 | **0.31 [0.18, 0.52]** | 8 × 10⁻⁶ | **6 × 10⁻⁵** | 0.33 [0.17, 0.65], p 0.001 | 0.27 [0.12, 0.62], p 0.002 | 0.714 (0.833) |
+| Plasma GFAP (exploratory) | 543 | 1.05 [0.97, 1.14] | 0.256 | 0.256 | 1.02 | 1.11 | 0.338 (0.392) |
+| Plasma p-tau217 (exploratory) | 341 | **1.16 [1.06, 1.28]** | 0.002 | **0.004** | 1.13 (p 0.034) | 1.24 (p 0.017) | 0.392 (0.392) |
+
+- **SAA positivity:** slow men 94.0 % (n 298), slow women 91.5 % (176), fast men 82.6 % (132), fast women 74.1 % (54).
+- **Reading:** two markers pass FDR. Fast patients are less often SAA-positive (OR 0.31), equally in women and men:
+  run 13's nominal trend (mostly women, about 7 SAA-negative fast women) holds with 660 patients, using the 24-hour
+  assay. Plasma p-tau217 is 16 % higher in fast patients (same patients as before, run 21 labels). Serum NfL
+  borderline. No subtype × sex interaction (all q ≥ 0.39).
+
+## 23. RQ4 on the expanded cohort (labels from run 21), 24 Nov
+
+`PPMI_COHORT=expanded python -m src.pipelines.rq4_rule_based --vader .../rq1_light_expanded/subtypes.csv --out .../rq4_expanded` (and `--ties mild`)
+
+- **Data:** 1,041 of 1,055 classified (missing baseline: motor 6, MoCA 3, RBDSQ 5, SCOPA-AUT 9). Cut-offs recomputed
+  on this cohort: motor 36, MoCA 26, RBDSQ 6, SCOPA-AUT 13. At a cut-off: MoCA 137, RBDSQ 53, SCOPA-AUT 51, motor 23;
+  the tie rule moves 114 patients.
+- **Split:** ties as intermediate 30.4 / 51.5 / 18.2 %; ties as mild 41.1 / 40.7 / 18.2 % (Fereshtehnejad 2017:
+  53.0 / 34.7 / 12.4 %).
+- **By sex:** diffuse malignant women 16.5 %, men 19.0 %, gap −0.025 [−0.071, +0.022] (same under both tie rules).
+  VaDER fast women 24.8 %, men 32.5 %, gap **−0.077 [−0.134, −0.018]** (excludes 0). Rule minus VaDER gap +0.052
+  [−0.018, +0.121].
+- **Vs VaDER:** ARI 0.016; VaDER-fast share by rule subtype 20.6 % (65 / 316), 30.8 % (165 / 536), 42.9 % (81 / 189).
+- **Reading:** with 2.6× the women, VaDER's fast subtype is significantly less often female; the rule-based severe
+  group tilts toward men less (−0.025, narrow interval). The difference between methods is not significant but could
+  be up to 12 points. Earlier (runs 9, 19) both methods tilted equally (−0.06 vs −0.05) with wide intervals.
+
+## 25. SexVaDER vs VaDER on the expanded cohort (run 21's fit), 24 Nov
+
+`python -m src.pipelines.sexvader --rq1 .../rq1_light_expanded --data-dir "$PPMI_DATA_DIR" --out .../sexvader_expanded`
+
+1,055 patients, 358 women; same four variants as runs 12c and 20.
+
+| Variant | Fast W / M | ARI vs RQ1 | Stability gap | Baseline AUC W / M, gap [95 % CI] | Year-1 AUC W / M, gap [95 % CI] |
+|---|---|---|---|---|---|
+| plain | 24.6 / 32.6 % | 1.00 | +0.004 equal | 0.604 / 0.653, −0.049 [−0.131, +0.033] | 0.735 / 0.743, −0.008 [−0.083, +0.061] → equal |
+| plain + balanced | 10.6 / 13.3 % | 0.37 | +0.005 equal | 0.581 / 0.705, −0.123 [−0.234, −0.016] | 0.765 / 0.794, −0.029 [−0.129, +0.066] |
+| SexVaDER | 24.6 / 32.7 % | 0.98 | +0.005 equal | 0.614 / 0.649, −0.035 [−0.117, +0.047] | 0.739 / 0.742, −0.002 [−0.077, +0.067] → equal |
+| SexVaDER + balanced | 10.6 / 13.2 % | 0.36 | +0.001 equal | 0.586 / 0.706, −0.120 [−0.232, −0.014] | 0.765 / 0.799, −0.035 [−0.132, +0.060] |
+
+- **Fast share W − M:** plain −0.080 [−0.137, −0.022]; SexVaDER −0.081 [−0.138, −0.025]; balanced variants about −0.026
+  [−0.069, +0.015].
+- **Reading:**
+  - Conditioning on sex alone has no effect (ARI 0.98), as in runs 12c and 20.
+  - **Sex-balanced sampling no longer helps women.** In the Hähnel cohort (runs 12c, 20) it raised women's AUC and
+    nearly closed the year-1 gap; here it widens the baseline gap (−0.049 → −0.12) and lowers women's baseline AUC
+    (0.604 → 0.581). The earlier benefit was most likely a small-sample effect.
+  - Balanced sampling also changes the subtype: a small (12 %), more extreme fast group (fast − slow gaps about
+    1.5× larger), so its AUCs answer a different question than the 30 % subtype.
+  - Same caveat as 12c: each variant is scored on its own subtype, not on real decline.
+
+## 24. RQ2 prognosis on the expanded cohort (Maitreyee's laptop), 24–25 Nov (about 20 h)
+
+`PPMI_COHORT=expanded python -m src.pipelines.rq2_prognosis --ltjmm fast --parallel 2 --rq1-subtypes .../rq1_light_expanded/subtypes.csv --out .../rq2_fast_expanded`
+
+- **Settings:** as run 8 (LTJMM `fast` = 4 × (1,000 + 1,000), thin 4; runs 8 and 11 agreed within 0.004), 5 folds
+  stratified by sex, 844 training / 211 test patients per fold. Every fold LTJMM `rhat_ok` (max R-hat 1.017),
+  0 divergences; fits took 284–464 min. Train fast fraction 28–36 %; ARI vs run 21 labels 0.76–0.92.
+- **Outcome:** rapid = top quartile of annualised change in UPDRS II + III over 24–48 months (cut-off 5.5 points/year).
+  807 scored, 202 rapid; **women 272 / 54 rapid (19.9 %)**, men 535 / 148 (27.7 %). In run 12a: 105 / 24 women.
+
+| Predictor | All | Women | Men | Gap W − M [95 % CI] |
+|---|---|---|---|---|
+| P(fast subtype), baseline | 0.519 | 0.479 | 0.533 | −0.054 [−0.151, +0.049] → inconclusive |
+| P(fast subtype), + year 1 | 0.675 | 0.657 | 0.675 | −0.018 [−0.113, +0.072] → inconclusive |
+| P(rapid) direct, baseline | 0.584 | 0.548 | 0.589 | −0.041 [−0.147, +0.069] → inconclusive |
+| P(rapid) direct, + year 1 | 0.757 | 0.795 | 0.738 | +0.056 [−0.025, +0.134] → inconclusive |
+
+- **Paired DeLong tests:** direct beats subtype at baseline (−0.064, p = 0.034; bootstrap [−0.121, −0.003]) and with
+  year 1 (−0.082, p = 3 × 10⁻⁵; [−0.119, −0.043]), the latter significant in women (−0.138, p = 1 × 10⁻⁴) and men
+  (−0.064, p = 0.007). Year 1 adds +0.156 (subtype) and +0.174 (direct), both p < 10⁻¹¹; in women +0.177 and +0.247.
+- **Risk by predicted subtype (P(fast) ≥ 0.5):** baseline 25.4 % vs 24.8 % rapid, risk ratio 1.02 (W 0.90, M 1.07).
+  With year 1: 37.4 % vs 17.0 %, risk ratio 2.20 (W 1.73: 27.9 % vs 16.1 %; M 2.34).
+- **Calibration (direct, balanced class weights, read the slope):** baseline slope 0.80 (W 0.50, M 0.83), Brier 0.243;
+  year 1 slope 1.50 (W 1.92, M 1.34), Brier 0.212.
+- **Reading:**
+  - By sex, every gap is within about ±0.06 and intervals shrink from about ±0.15 (run 12a) to about ±0.10, but all
+    still cross the ±0.10 margin: inconclusive. No consistent disadvantage for women; with year 1, direct prediction
+    is better for women (0.795 vs 0.738).
+  - The baseline subtype carries no prognostic signal (AUC 0.52, risk ratio 1.02); it does with year 1.
+  - Predicting decline directly beats the subtype, now significantly in both sexes.
+
 ---
 
 ## Summary of what the runs established
@@ -520,7 +690,7 @@ python -m src.pipelines.rq4_rule_based --vader ~/PPMI/results/rq1_light/subtypes
 
 - Run 18 done: ON/OFF handling does not explain the fast fraction (39.1 % vs 40.5 %). The bootstrap run (12b) supports
   the remaining explanation: a Hähnel-sized fast group exists only in a much less stable K = 3 solution.
-- Run 13's `rq3_rule/` matches run 14. Vik to upload run 13's `rq3_vader/summary.json` and compare with run 17.
+- Run 13's `rq3_rule/` matches run 14. Run 13's `rq3_vader/` is in the Drive; it is the table logged in section 17 (corrected 28 Nov).
 - Run 12 written up (12a–12f). Optional extension: save the sex-balanced variants' labels and rerun RQ2 prognosis,
   RQ3 and RQ4 on them (12c).
 - RQ1 audit, still open: check every "VERIFY" item in `src/data/ppmi_config.py` against the PPMI data dictionary
