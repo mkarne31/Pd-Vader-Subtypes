@@ -1,13 +1,14 @@
 """Where each variable lives in the PPMI download, and the Hahnel et al. 2024 cohort rules.
 
-VERIFY THESE NAMES AGAINST YOUR OWN DOWNLOAD. PPMI renames files and sometimes columns between
-data cuts. Put the CSVs in your PPMI data folder OUTSIDE the repo (see src/paths.py) and run
+AUDITED 2 Dec 2026 against the PPMI Data Dictionary and Code List of the 08 Nov 2026 download (SEX coding, Part III
+pages and ON/OFF state, valid ranges and the 101 code, SCOPA-AUT code 9, visit months, RBDSQ items, SAA status values):
+all matched, except that the ON page NUPDR3ON was added below. Re-check if you use a different download: PPMI renames
+files and sometimes columns between data cuts. Put the CSVs in your PPMI data folder OUTSIDE the repo (see src/paths.py) and run
     python -m src.data.check_data
 which lists every file and column it could not find. Then edit this file only.
 
-Everything marked "VERIFY" below (SCOPA-AUT codes, the 101 "unable to rate" code, valid ranges,
-event IDs and the month of each visit) was written from memory of the PPMI documentation and has
-NOT been checked against the PPMI data dictionary. Check each one before trusting a result.
+The few remaining "VERIFY" marks are the biomarker column names (RQ3), which were checked with
+`python -m src.pipelines.rq3_biomarkers --list-tests` instead of the data dictionary.
 
 What the loader does with this file:
   * per-item recoding (SCOPA_RECODE) and valid ranges ("valid_range") turn impossible values such
@@ -43,7 +44,7 @@ DATE = "INFODT"                      # "MM/YYYY" in PPMI
 COHORT_COL = "COHORT_DEFINITION"     # Participant_Status
 COHORT_VALUE = "Parkinson's Disease"
 SEX_COL = "SEX"                      # Demographics
-FEMALE_CODES = [0]                   # PPMI SEX: 0 = female, 1 = male.
+FEMALE_CODES = [0]                   # PPMI SEX: 0 = female, 1 = male (Code List, checked 2 Dec 2026).
                                      # Older downloads use GENDER (0/1 = female, 2 = male):
                                      # then set SEX_COL = "GENDER" and FEMALE_CODES = [0, 1].
 BIRTH_COL = "BIRTHDT"                # Demographics
@@ -53,10 +54,11 @@ DX_DATE_COL = "PDDXDT"               # PD_Diagnosis_History
 HY_COL = "NHY"                       # Hoehn & Yahr, in the Part III table
 PD_STATE_COL = "PDSTATE"             # "OFF" / "ON" / blank
 PD_TREATMENT_COL = "PDTRTMNT"        # 1 = on PD medication at this exam
-# VERIFY: in PPMI the post-dose / ON Part III exam is on page NUPDRS3A and the pre-dose / OFF exam on
-# NUPDRS3 (recalled from memory). Used only when PDSTATE is blank, to tell the two exams of a visit apart.
+# Part III pages in the 08 Nov 2026 download: NUPDRDOSE3, NUPDRS3, NUPDRS3A (ON), NUPDR3OF (OFF), NUPDR3ON (ON).
+# PDSTATE (OFF / ON) is used when filled; the page name only when PDSTATE is blank (checked 2 Dec 2026: at most
+# a few dozen exams in the whole download have a blank PDSTATE on an ON page).
 PART3_PAGE_COL = "PAG_NAME"
-PART3_ON_PAGES = ["NUPDRS3A"]
+PART3_ON_PAGES = ["NUPDRS3A", "NUPDR3ON"]
 # Our medication rule: prefer the OFF (or untreated) Part III exam at each visit. If a visit only
 # has an ON exam, Part III and PIGD are treated as missing for that visit.
 DROP_ON_ONLY_PART3 = True
@@ -67,12 +69,13 @@ DROP_ON_ONLY_PART3 = True
 #   "missing_codes"  values treated as missing (generic mechanism, unused at the moment)
 #   "recode"         {column: {code: new value or None (= missing)}}
 #   "valid_range"    (lo, hi) for all items, or {column: (lo, hi)}; values outside become missing
-#                    (VERIFY all ranges; PPMI uses 101 = "unable to rate" on some items)
+#                    (ranges checked 2 Dec 2026: no total falls outside its range; 101 = "unable to rate"
+#                    occurs only on NP3GAIT, NP3FRZGT and NP3PSTBL and becomes missing)
 SCOPA_ITEMS = [f"SCAU{i}" for i in range(1, 22)]
 SCOPA_SEXUAL_ITEMS = ["SCAU22", "SCAU23", "SCAU24", "SCAU25"]   # 22-23 men only, 24-25 women only
 
-# !!! VERIFY !!! These SCOPA-AUT codes are recalled FROM MEMORY and MUST be checked against the PPMI
-# data dictionary before any result is trusted. Recalled meaning of code 9:
+# SCOPA-AUT code 9, checked against the Code List 2 Dec 2026 (9 = "use catheter" on the urinary items,
+# "not applicable" on 22-25, absent elsewhere):
 #   SCAU8-SCAU13 (urinary): 9 = "uses a catheter" -> counted as 3 (worst)
 #   SCAU22-SCAU25 (sex-specific): 9 = not applicable -> missing
 #   every other item: 9 -> missing
@@ -82,15 +85,15 @@ SCOPA_RECODE = {c: {9: (3 if c in SCOPA_CATHETER_ITEMS else None)}
 
 OUTCOMES = {
     "updrs1": {"items": [("updrs1_rater", "NP1RTOT"), ("updrs1_pq", "NP1PTOT")], "combine": "sum",
-               "valid_range": {"NP1RTOT": (0, 24), "NP1PTOT": (0, 28)}},          # VERIFY
-    "updrs2": {"items": [("updrs2", "NP2PTOT")], "combine": "sum", "valid_range": (0, 52)},   # VERIFY
-    "updrs3": {"items": [("updrs3", "NP3TOT")], "combine": "sum", "valid_range": (0, 132)},  # VERIFY
-    "updrs4": {"items": [("updrs4", "NP4TOT")], "combine": "sum", "valid_range": (0, 24)},   # VERIFY
+               "valid_range": {"NP1RTOT": (0, 24), "NP1PTOT": (0, 28)}},
+    "updrs2": {"items": [("updrs2", "NP2PTOT")], "combine": "sum", "valid_range": (0, 52)},
+    "updrs3": {"items": [("updrs3", "NP3TOT")], "combine": "sum", "valid_range": (0, 132)},
+    "updrs4": {"items": [("updrs4", "NP4TOT")], "combine": "sum", "valid_range": (0, 24)},
     # PIGD (Stebbins et al. 2013): mean of items 2.12, 2.13, 3.10, 3.11, 3.12
     "pigd": {"items": [("updrs2", "NP2WALK"), ("updrs2", "NP2FREZ"), ("updrs3", "NP3GAIT"),
                        ("updrs3", "NP3FRZGT"), ("updrs3", "NP3PSTBL")], "combine": "mean",
-             "valid_range": (0, 4)},          # 101 = "unable to rate" -> missing (VERIFY)
-    "moca": {"items": [("moca", "MCATOT")], "combine": "sum", "valid_range": (0, 30)},       # VERIFY
+             "valid_range": (0, 4)},          # 101 = "unable to rate" -> missing
+    "moca": {"items": [("moca", "MCATOT")], "combine": "sum", "valid_range": (0, 30)},    
     "scopa": {"items": [("scopa", c) for c in SCOPA_ITEMS + SCOPA_SEXUAL_ITEMS], "combine": "sum",
               "optional": SCOPA_SEXUAL_ITEMS, "recode": SCOPA_RECODE, "valid_range": (0, 3)},
 }
@@ -101,8 +104,9 @@ BASELINE_PREDICTORS = ["updrs1", "updrs2", "updrs3", "pigd", "moca", "scopa"]   
 SCREENING_EVENT = "SC"     # used for baseline values not measured at BL (e.g. MoCA), as in Hahnel et al.
 # Hahnel et al. used all PPMI visits 2011-2020, not only annual ones. VISIT_GRID maps every scheduled
 # visit BL..V17 to MONTHS since baseline; the "grid" column of the visit tables holds these months.
-# VERIFY the event IDs and months against the PPMI visit schedule. Unscheduled and special visits
-# (U01..., ST, PW, RS1, ...) are left out on purpose. The dict order defines the column order of
+# Event IDs and months checked against the Code List 2 Dec 2026 (V01 = month 3 ... V17 = month 120). Months are
+# used only to order visits: the LTJMM uses each visit's actual date. Left out on purpose: unscheduled and special
+# visits (U01..., ST, PW, RS1, ...), PPMI 2.0's remote visits (R01, R04, ...) and visits after year 10 (V18+). The dict order defines the column order of
 # ppmi.grid_arrays (T = len(VISIT_GRID)).
 VISIT_GRID = {"BL": 0, "V01": 3, "V02": 6, "V03": 9, "V04": 12, "V05": 18, "V06": 24, "V07": 30,
               "V08": 36, "V09": 42, "V10": 48, "V11": 54, "V12": 60, "V13": 72, "V14": 84,
@@ -143,13 +147,13 @@ GENETIC_ENROLL_COLS = ["ENRLLRRK2", "ENRLGBA", "ENRLSNCA", "ENRLPRKN", "ENRLPINK
 # ---------------------------------------------------------------------------------------------
 # RQ4: rule-based subtypes (Fereshtehnejad et al. 2017). Optional table, only used by
 # src/pipelines/rq4_rule_based.py, so check_data and RQ1-RQ2 do not need it.
-# VERIFY all names and codes below against the PPMI data dictionary (they come from memory).
+# Item names checked against the Data Dictionary 2 Dec 2026 (all 21 present, coded 0/1).
 # ---------------------------------------------------------------------------------------------
 RBD_TABLE = {"rbd": r"^rem_sleep_behavior_disorder_(screening_)?questionnaire"}   # PPMI: REM_Sleep_Behavior_Disorder_Screening_Questionnaire
-# RBDSQ items 1-6.4 and 7-9, each 0 = no, 1 = yes (one point each).                        VERIFY
+# RBDSQ items 1-6.4 and 7-9, each 0 = no, 1 = yes (one point each).
 RBD_CORE_ITEMS = ["DRMVIVID", "DRMAGRAC", "DRMNOCTB", "SLPLMBMV", "SLPINJUR", "DRMVERBL",
                   "DRMFIGHT", "DRMUMV", "DRMOBJFL", "MVAWAKEN", "DRMREMEM", "SLPDSTRB"]
-# RBDSQ item 10: "I have / had a disease of the nervous system" - one point if any is yes.  VERIFY
+# RBDSQ item 10: "I have / had a disease of the nervous system" - one point if any is yes.
 RBD_NEURO_ITEMS = ["STROKE", "HETRA", "PARKISM", "RLS", "NARCLPSY", "DEPRS", "EPILEPSY",
                    "BRNINFM", "CNSOTH"]
 RBD_MAX = 13
@@ -204,10 +208,10 @@ BIO_QC_EXCLUDE = []
 # project 283 come as two rows per sample, "Average (pg/ml)" and "Stdev" of the replicates: pin the average.
 # CSF NfL (project 152, about half the cohort), serum NfL (project 144) and plasma p-tau217 (project 276) have
 # one assay each in the cohort. SAA: the largest group is Amprion-Alpha-synuclein-SAA, project 155.
-SAA_EVENT_COL = "CLINICAL_EVENT"      # VERIFY
-SAA_STATUS_COL = "SAA_Status"         # VERIFY
-SAA_POSITIVE = ["positive"]           # lower-case values counted as positive                         VERIFY
-SAA_NEGATIVE = ["negative"]           # anything else (e.g. inconclusive) is treated as missing        VERIFY
+SAA_EVENT_COL = "CLINICAL_EVENT"   
+SAA_STATUS_COL = "SAA_Status"      
+SAA_POSITIVE = ["positive"]           # lower-case values counted as positive (file: Positive / Negative / Inconclusive)
+SAA_NEGATIVE = ["negative"]           # anything else (e.g. inconclusive) is treated as missing
 SAA_TYPE_COL = "TYPE"                 # sample type column of the SAA file (used when present)
 SAA_TYPE = r"cerebrospinal fluid|csf" # RQ3 uses CSF SAA only (Siderowf et al. 2023)
 SAA_GROUP_COLS = ("SAAMethod", "PROJECTID")   # one SAA assay: the largest group, as for BIOMARKERS
