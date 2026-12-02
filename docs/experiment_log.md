@@ -35,6 +35,8 @@ live outside the repo in `$PPMI_RESULTS_DIR` (patient-level files; never commit)
 | 26 | 29 Nov | Enrolment-era-conditioned VaDER (legacy vs PPMI 2.0), `--quick` only, on run 21's fit | `cohortvader_quick/` (Maitreyee) |
 | 27 | 30 Nov–1 Dec (509 min LTJMM) | RQ1 with an LTJMM **without the sex covariate**, Hähnel cohort, light (reviewer request) | `rq1_light_nosex/` (Maitreyee) |
 | 28 | 30 Nov–1 Dec (887 min LTJMM) | Same on the expanded cohort | `rq1_light_nosex_expanded/` (Maitreyee) |
+| 29 | 1 Dec | Sex-flip counterfactual test of SVaDER, expanded cohort (run 21's fit) | `sexflip_rq1_light_expanded/` (Maitreyee) |
+| 30 | 1 Dec | VaDER on SAA-positive patients only, expanded cohort (run 21's LTJMM scores) | `saapos_rq1_light_expanded/` (Maitreyee) |
 
 ---
 
@@ -717,6 +719,49 @@ Branch `mak/expanded-cohort` (PR #6): `export PPMI_COHORT=expanded`, then
 - **Conclusion:** the sex covariate absorbs a small part of the sex difference in *who* is classed as fast (expanded
   cohort), but none of the difference in *reliability*: every by-sex verdict is unchanged in both cohorts.
 
+## 29. Sex-flip counterfactual test of SVaDER (Maitreyee's laptop), 1 Dec
+
+- **Question:** does SVaDER use the sex input to decide subtypes? (Counterfactual fairness for a conditional
+  generative model.)
+- **How:** a standalone script (`sexflip.py`, kept outside the repo) trains 20 models per variant on run 21's LTJMM
+  scores and predicts each patient twice: with their true sex input and with it flipped. Clusters are ordered slow →
+  fast within each model, so "fast" means the same for both predictions. A `--quick` check (3 models × 10 epochs)
+  gave change rates of about 7 %; undertrained models lean more on the sex input, so it is not reported.
+
+| | SVaDER | SVaDER, sex-balanced |
+|---|---|---|
+| Patients whose label changes when sex is flipped | 1.3 % (women 1.0, men 1.5) | 0.6 % (women 0.5, men 0.7) |
+| Change-rate gap (women − men) | −0.005 [−0.010, +0.001] equal | −0.002 [−0.005, +0.001] equal |
+| Patients who change in most of the 20 models | 0 | 0 |
+| Mean \|change in P(fast)\| | 0.009 | 0.009 |
+| Fast share, women: as women → treated as men | 24.8 → 25.7 % | 12.0 → 11.7 % |
+| Fast share, men: as men → treated as women | 33.4 → 32.0 % | 14.3 → 14.8 % |
+
+- **Conclusion:** SVaDER barely uses sex. Women are less often fast because of their trajectories, not because the
+  model treats the sex label differently: told they are men, women stay far less often fast than men. This explains
+  why SVaDER did not change the subtypes (runs 12, 25).
+- **Note:** single sex-balanced models put only about 13.5 % of patients in the fast cluster (the consensus of run 25
+  differs); the change rate, not the fast share, is the quantity of interest here.
+
+## 30. Subtypes in SAA-positive patients only (Maitreyee's laptop), 1 Dec
+
+- **Question:** do SAA-negative patients explain why our fast subtype is larger than Hähnel's (30–40 % vs 18 %)?
+- **How:** a standalone script (`saapos.py`, kept outside the repo) reads baseline CSF SAA status exactly as RQ3 does
+  (Amprion 24-h assay, project 237, 660 patients with a result), describes run 21's subtypes by SAA status, then reruns
+  the RQ1 subtyping (prediction strength for K = 2–5, 20 runs + consensus) on SAA-positive patients only, with run
+  21's LTJMM scores (the LTJMM is not refitted).
+- **SAA results:** 660 of 1,055 patients; 590 positive (201 women), 70 negative (29 women).
+- **Run 21's subtypes by SAA status:** fast share 25.3 % in SAA-positive patients (women 19.9 %, men 28.0 %) vs
+  52.9 % in SAA-negative patients. 80.1 % of fast vs 93.0 % of slow patients are SAA-positive.
+- **Re-clustered on SAA-positive patients only:** K = 2 (prediction strength 0.81 vs null 0.50); fast share 40.5 %
+  (women 36.8 %, men 42.4 %), gap −0.056 [−0.140, +0.024]; stability equal (+0.008 [−0.002, +0.019]); ARI 0.48 with
+  run 21's labels in the same patients (84.7 % same label); fast faster on 7 of 7 outcomes.
+- **Conclusion:** SAA-negative patients are twice as often fast, but removing them does not shrink the fast subtype:
+  VaDER redraws the boundary and again calls the faster ~40 % "fast". The fast fraction is relative to the cohort
+  being clustered, so comparing it across cohorts (ours vs Hähnel's) says less than it seems. Women remain less often
+  fast among SAA-positive patients.
+- **Caveats:** LTJMM not refitted on the subset; SAA available for 660 of 1,055 patients.
+
 ## Summary of what the runs established
 
 1. The pipeline works on the real data and the LTJMM converges at every setting tried (R-hat ≤ 1.04).
@@ -733,12 +778,15 @@ Branch `mak/expanded-cohort` (PR #6): `export PPMI_COHORT=expanded`, then
 7. Expanded cohort (runs 21–25, 358 women): stability and year-1 prediction are equal for women and men; baseline
    prediction and held-out prognosis stay inconclusive but with gaps within ±0.06.
 8. Removing sex from the LTJMM (runs 27–28) leaves every by-sex verdict unchanged.
+9. SVaDER barely uses the sex input: flipping it changes 1.3 % of labels (run 29).
+10. The fast fraction is relative to the cohort: SAA-negative patients are twice as often fast, but re-clustering
+    SAA-positive patients alone again gives a ~40 % fast subtype (run 30).
 
 ## Next (as of 1 Dec)
 
 - Final report: all three reviewer points addressed (Related Work as prose with the subgroup-validity literature;
   cross-fitted prognosis as the RQ2 headline; LTJMM-without-sex refit, runs 27–28).
-- Optional, before the final: sex-flip counterfactual on SVaDER; subtypes in SAA-positive patients only.
+- Done: sex-flip counterfactual on SVaDER (run 29); subtypes in SAA-positive patients only (run 30).
 - Still open: the VERIFY audit of `src/data/ppmi_config.py`; Meilin's contributions line in the report.
 
 ## Next (as of 23 Nov)
