@@ -32,6 +32,9 @@ live outside the repo in `$PPMI_RESULTS_DIR` (patient-level files; never commit)
 | 23 | 24 Nov | RQ4 on the expanded cohort, labels from run 21 (both tie rules) | `rq4_expanded/` (Maitreyee) |
 | 24 | 24–25 Nov (about 20 h) | RQ2 prognosis on the expanded cohort, `fast` LTJMM, `--parallel 2` | `rq2_fast_expanded/` (Maitreyee) |
 | 25 | 24 Nov | SexVaDER vs VaDER (4 variants) on the expanded cohort (run 21's fit) | `sexvader_expanded/` (Maitreyee) |
+| 26 | 29 Nov | Enrolment-era-conditioned VaDER (legacy vs PPMI 2.0), `--quick` only, on run 21's fit | `cohortvader_quick/` (Maitreyee) |
+| 27 | 30 Nov–1 Dec (509 min LTJMM) | RQ1 with an LTJMM **without the sex covariate**, Hähnel cohort, light (reviewer request) | `rq1_light_nosex/` (Maitreyee) |
+| 28 | 30 Nov–1 Dec (887 min LTJMM) | Same on the expanded cohort | `rq1_light_nosex_expanded/` (Maitreyee) |
 
 ---
 
@@ -672,6 +675,48 @@ Branch `mak/expanded-cohort` (PR #6): `export PPMI_COHORT=expanded`, then
 
 ---
 
+## 26. Enrolment-era-conditioned VaDER, quick check (Maitreyee's laptop), 29 Nov
+
+- **Question:** are the expanded-cohort subtypes partly an artefact of enrolment era? Legacy patients (baseline
+  2010–2013, n = 402) are fast more often than PPMI 2.0 patients (n = 653).
+- **How:** a standalone script (`cohortvader.py`, kept outside the repo) reruns SexVaDER's four variants on run 21's
+  LTJMM fit with the 0/1 sex input replaced by an enrolment-era flag (1 = baseline on or after 2014-01-01).
+- **Only `--quick` was run** (3 runs × 10 epochs; plain VaDER matches run 21 only at ARI 0.82), so these numbers are a
+  preview and are not reported. Fast share legacy vs PPMI 2.0: plain 40.5 vs 30.6 %; era-conditioned 49.3 vs 30.9 %
+  (ARI 0.85 with plain). Conditioning on era did not remove the era difference.
+- **Decision:** full run not done; the era difference is described in the report as a cohort difference.
+
+## 27–28. LTJMM without the sex covariate (Maitreyee's laptop), 30 Nov–1 Dec
+
+- **Why:** reviewer feedback on the midterm: "An LTJMM-without-sex refit would help, since sex may absorb the
+  difference."
+- **How:** a standalone script (`ltjmm_nosex.py`, kept outside the repo) imports the repo unchanged, drops the
+  `female` column from the LTJMM fixed effects (intercept and age at diagnosis remain), and runs the normal RQ1
+  pipeline (light MCMC). It then compares the labels with the matching run with sex (run 16 and run 21).
+- **Mechanics:** the covariates shift each patient's level, not the slopes, and VaDER's input is change relative to
+  the earliest latent time, so the level cancels. Sex can only reach the input indirectly, through the random
+  intercepts, which are correlated with the random slopes.
+- **Convergence:** R-hat ≤ 1.02 (Hähnel), ≤ 1.014 (expanded); no divergences. Both ran at the same time overnight, so
+  the LTJMM times (509 and 887 min) are longer than usual.
+
+| | Hähnel with sex (run 16) | Hähnel without sex (27) | Expanded with sex (run 21) | Expanded without sex (28) |
+|---|---|---|---|---|
+| K | 2 | 2 | 2 | 2 |
+| Fast | 163 (40.5 %) | 162 (40.3 %) | 315 (29.9 %) | 345 (32.7 %) |
+| Fast share women / men | 37.0 / 42.3 % | 35.6 / 42.7 % | 24.6 / 32.6 % | 26.0 / 36.2 % |
+| Fast-share gap (women − men) | −0.053 [−0.157, +0.048] | −0.071 [−0.172, +0.029] | −0.080 [−0.137, −0.022] | −0.102 [−0.160, −0.042] |
+| ARI with vs without sex | | 0.95 | | 0.88 |
+| Same fast/slow label (women / men) | | 98.8 % (98.5 / 98.9) | | 97.0 % (98.0 / 96.4) |
+| Stability gap | | +0.011 [−0.003, +0.024] equal | +0.004 equal | +0.015 [+0.002, +0.028] equal |
+| Baseline AUC gap | | −0.107 [−0.229, +0.016] inconclusive | −0.049 inconclusive | −0.031 [−0.109, +0.049] inconclusive |
+| Baseline + year-1 AUC gap | | −0.093 [−0.215, +0.026] inconclusive | −0.008 equal | +0.000 [−0.072, +0.069] equal |
+
+- **Hähnel cohort:** essentially the same subtypes; fewer than 5 patients moved in each direction.
+- **Expanded cohort:** 31 patients moved into the fast subtype (25 men, 6 women) and fewer than 5 out of it, so the
+  fast subtype gets slightly more male without the covariate.
+- **Conclusion:** the sex covariate absorbs a small part of the sex difference in *who* is classed as fast (expanded
+  cohort), but none of the difference in *reliability*: every by-sex verdict is unchanged in both cohorts.
+
 ## Summary of what the runs established
 
 1. The pipeline works on the real data and the LTJMM converges at every setting tried (R-hat ≤ 1.04).
@@ -685,6 +730,16 @@ Branch `mak/expanded-cohort` (PR #6): `export PPMI_COHORT=expanded`, then
    year 1). By sex everything is inconclusive (about ±0.15).
 6. RQ4 (run 9): rule-based and VaDER subtypes agree only weakly but tilt toward men by the same amount (difference
    −0.008 [−0.132, +0.113]).
+7. Expanded cohort (runs 21–25, 358 women): stability and year-1 prediction are equal for women and men; baseline
+   prediction and held-out prognosis stay inconclusive but with gaps within ±0.06.
+8. Removing sex from the LTJMM (runs 27–28) leaves every by-sex verdict unchanged.
+
+## Next (as of 1 Dec)
+
+- Final report: all three reviewer points addressed (Related Work as prose with the subgroup-validity literature;
+  cross-fitted prognosis as the RQ2 headline; LTJMM-without-sex refit, runs 27–28).
+- Optional, before the final: sex-flip counterfactual on SVaDER; subtypes in SAA-positive patients only.
+- Still open: the VERIFY audit of `src/data/ppmi_config.py`; Meilin's contributions line in the report.
 
 ## Next (as of 23 Nov)
 
