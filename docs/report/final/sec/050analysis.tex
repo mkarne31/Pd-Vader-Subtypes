@@ -4,9 +4,9 @@
 
 \begin{table}[!htbp]
 \centering\small
-\caption{Ablations and sensitivity analyses. Each row changes one condition relative to the main result (Hähnel cohort, full LTJMM fit, published VaDER settings, logistic regression).}
+\caption{Ablations and sensitivity analyses. Each row changes one condition relative to the main result (Hähnel cohort, full LTJMM fit, published VaDER settings, logistic regression) unless the row names another cohort.}
 \label{tab:ablations}
-\begin{tabularx}{\linewidth}{@{}p{2.9cm}p{3.7cm}Y@{}}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{3.7cm}Y@{}}
 \toprule
 \textbf{Condition} & \textbf{Changed to} & \textbf{Effect} \\
 \midrule
@@ -20,6 +20,8 @@ Clustering method & GMM on baseline scores & Agrees weakly with VaDER (ARI 0.07)
 Sex conditioning & \method, with or without sex-balanced sampling & No benefit for women in the expanded cohort (\Cref{sec:svader}). \\
 Rule-based ties & Scores at a cut-off count as mild & 41 of 399 patients move; split 42 / 40 / 18\,\%; sex gap unchanged. \\
 Cohort & Expanded cohort (2.6$\times$ women) & Stability and year-1 prediction become \emph{equal} by sex (\Cref{tab:sex}). \\
+LTJMM covariates & Sex removed & ARI 0.95 (Hähnel) and 0.88 (expanded); every by-sex verdict unchanged (\Cref{sec:nosex}). \\
+Patients clustered & SAA-positive only (expanded) & Fast subtype 40.5\,\% instead of 25.3\,\% in the same patients; the boundary moves with the cohort. \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -28,9 +30,9 @@ Cohort & Expanded cohort (2.6$\times$ women) & Stability and year-1 prediction b
 \label{sec:hyper}
 A random search over \citeauthor{hahnel2024}'s grid preferred a learning rate of 0.01 rather than $10^{-4}$. Under those settings the two-cluster solution no longer beats random subtyping and $K=3$ is chosen. Its fastest cluster (60 patients, 14.9\,\%, 73.3\,\% men, predicted from baseline at AUC 0.702 and with one follow-up visit at 0.784) matches the published fast subtype (18\,\%, 73.0\,\%, 0.68 / 0.79) in size, sex composition and predictability. Patient-bootstrap resampling shows the cost: 86.5\,\% of assignments are stable for the three-cluster solution against 96.8\,\% for the two-cluster one, and only 58.5\,\% of patients keep their cluster in at least 90\,\% of resamples, against 90.8\,\%. The other suspects are ruled out: MCMC length, the computer and ON-medication exams all leave the fast fraction at 39--41\,\% (\Cref{tab:ablations}).
 
-Our reading is that the fast-progressing group described by \citet{hahnel2024} is in the data, but whether it appears as the upper part of a very stable two-way split (about 40\,\% of patients) or as the top cluster of a less stable three-way split (about 15\,\%) depends on VaDER's learning rate. With a one-dimensional latent space, VaDER divides a continuum of progression rates into Gaussians, and where it cuts is sensitive to training choices and to the cohort: in the expanded cohort, with newer and on average milder patients, the same settings give 30\,\%.
+The fast-progressing group of \citet{hahnel2024} is in the data, but whether it appears as the upper part of a very stable two-way split (about 40\,\% of patients) or as the top cluster of a less stable three-way split (about 15\,\%) depends on VaDER's learning rate. With a one-dimensional latent space, VaDER divides a continuum of progression rates into Gaussians, and where it cuts is sensitive to training choices and to the cohort: in the expanded cohort, with newer and on average milder patients, the same settings give 30\,\%.
 
-\paragraph{Do SAA-negative patients inflate the fast subtype?} In the expanded cohort, 660 patients have a baseline SAA result (590 positive, 70 negative). SAA-negative patients are fast twice as often as SAA-positive ones (52.9 vs.\ 25.3\,\%). Re-clustering the SAA-positive patients alone, with the same LTJMM scores, again selects $K=2$ but gives a 40.5\,\% fast subtype (ARI 0.48 with the original labels; stability equal by sex). Removing them does not shrink the fast group: VaDER redraws the boundary inside whatever cohort it is given. The fast fraction is therefore relative to the cohort, and comparing it across studies says less than it seems. Women remain less often fast among SAA-positive patients ($-0.056$ [$-0.140$, $+0.024$]).
+\paragraph{Do SAA-negative patients inflate the fast subtype?} In the expanded cohort, 660 patients have a baseline SAA result (590 positive, 70 negative). SAA-negative patients are fast twice as often as SAA-positive ones (52.9 vs.\ 25.3\,\%). Re-clustering the SAA-positive patients alone, with the same LTJMM scores, again selects $K=2$ but gives a 40.5\,\% fast subtype (ARI 0.48 with the original labels; stability equal by sex). Removing them does not shrink the fast group: VaDER redraws the boundary inside whatever cohort it is given. The fast fraction is relative to the cohort, so comparing it across studies, ours with Hähnel's included, means little. Women remain less often fast among SAA-positive patients ($-0.056$ [$-0.140$, $+0.024$]).
 
 \subsection{How much each cohort can detect}
 \label{sec:power}
@@ -71,7 +73,7 @@ VaDER, sex-balanced & 11 / 13\,\% & 0.37 & $-0.123$ & $-0.029$ \\
 \end{tabular}
 \end{table}
 
-Conditioning on sex alone does not change the subtypes (ARI 0.93--0.98) and does not help women in either cohort (\Cref{tab:svader}); the small narrowing of the gap in the Hähnel cohort came from a lower AUC for men and did not replicate on the second computer ($-0.134 \to -0.128$). Sex-balanced sampling looked promising in the Hähnel cohort: it raised women's AUC (baseline 0.574 $\to$ 0.618, year-1 0.636 $\to$ 0.694) and nearly closed the year-1 gap, in two independent runs. In the expanded cohort the benefit disappears: the baseline gap widens to $-0.12$ and women's baseline AUC falls (0.604 $\to$ 0.581). Balancing also changes what ``fast'' means: a small (11--13\,\%), more extreme group whose subtype means differ about 1.4--1.5 times more from the slow subtype. Because every variant is scored on its own subtype, these AUCs compare how predictable the subtypes are, not prognosis. We conclude that neither sex conditioning nor sex-balanced sampling is needed; the apparent benefit of balancing was a small-sample effect, a reminder of why the larger cohort mattered.
+Conditioning on sex alone does not change the subtypes (ARI 0.93--0.98) and does not help women in either cohort (\Cref{tab:svader}); the small narrowing of the gap in the Hähnel cohort came from a lower AUC for men and did not replicate on the second computer ($-0.134 \to -0.128$). Sex-balanced sampling looked promising in the Hähnel cohort: it raised women's AUC (baseline 0.574 $\to$ 0.618, year-1 0.636 $\to$ 0.694) and nearly closed the year-1 gap, in two independent runs. In the expanded cohort the benefit disappears: the baseline gap widens to $-0.12$ and women's baseline AUC falls (0.604 $\to$ 0.581). Balancing also changes what ``fast'' means: a small (11--13\,\%), more extreme group whose subtype means differ about 1.4--1.5 times more from the slow subtype. Because every variant is scored on its own subtype, these AUCs compare how predictable the subtypes are, not prognosis. We conclude that neither sex conditioning nor sex-balanced sampling is needed; the apparent benefit of balancing was a small-sample effect.
 
 \paragraph{Does \method use the sex input?} Because \method is a conditional VAE, we can ask each trained model a counterfactual: which subtype would it give the same trajectory if the patient's sex were flipped? Across 20 models in the expanded cohort, flipping the input changed 1.3\,\% of labels (women 1.0\,\%, men 1.5\,\%; gap $-0.005$ [$-0.010$, $+0.001$], equal), and no patient switched in most models; with sex-balanced sampling, 0.6\,\%. Told they were men, women were classed fast 25.7\,\% of the time instead of 24.8\,\%, still well below men's 33.4\,\%. The model barely uses sex; women are less often fast because of their trajectories, which is why conditioning on sex left the subtypes unchanged.
 

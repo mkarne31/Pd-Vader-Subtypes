@@ -82,7 +82,7 @@ Baseline + 1 visit AUC & 0.728 & 0.79 & within 0.08 & yes & 0.743 \\
 
 Five of the six criteria are met (\Cref{tab:repro}, \Cref{fig:repro}). $K=2$ is chosen by prediction strength (0.725 vs.\ 0.510 for permuted labels). The fast subtype declines faster on all seven outcomes (\Cref{fig:traj}); the largest separations at $+10$ years are in MDS-UPDRS~I--II (2.6~SD), PIGD, SCOPA-AUT and cognition (2.2~SD, with almost no cognitive decline in the slow subtype), the smallest in MDS-UPDRS~IV (0.9~SD). Men are over-represented in the fast subtype by a similar margin as in the original, and the subtype is predicted from the baseline visit at the published AUC. The criterion not met is the size of the fast subtype (39\,\% vs.\ 18\,\%), examined in \Cref{sec:hyper}.
 
-The result is robust: light refits on two different computers (166 and 163 fast patients against 158; AUCs within 0.015) and a refit that keeps ON-medication Part~III exams (157 fast, 39.1\,\%) give the same answer on every criterion. In the expanded cohort the fast subtype is smaller (30\,\%) and its sex composition is closer to the published one (72.1 vs.\ 63.5\,\% men).
+The result holds up: light refits on two different computers (166 and 163 fast patients against 158; AUCs within 0.015) and a refit that keeps ON-medication Part~III exams (157 fast, 39.1\,\%) give the same answer on every criterion. In the expanded cohort the fast subtype is smaller (30\,\%) and its sex composition is closer to the published one (72.1 vs.\ 63.5\,\% men).
 
 \begin{figure}[!htbp]
 \centering
@@ -100,7 +100,7 @@ The result is robust: light refits on two different computers (166 and 163 fast 
 
 \subsection{RQ2: reliability by sex}
 
-\paragraph{Main test: leakage-free prognosis.} The question that matters clinically is whether a patient's subtype, assigned without seeing their later visits, forecasts how fast they actually decline, and whether it does so equally well for women and men. \Cref{tab:rq2} shows the pooled out-of-fold AUCs for real later decline in held-out patients. In the Hähnel cohort, 331 patients have an outcome and 85 are rapid progressors (24 of 105 women, 61 of 226 men); in the expanded cohort, 807 and 202 (54 of 272 women, 148 of 535 men). Every fold's LTJMM converged.
+\paragraph{Main test: leakage-free prognosis.} The clinical question is whether a subtype assigned without seeing later visits forecasts how fast a patient actually declines, equally well for women and men. \Cref{tab:rq2} shows the pooled out-of-fold AUCs for real later decline in held-out patients. In the Hähnel cohort, 331 patients have an outcome and 85 are rapid progressors (24 of 105 women, 61 of 226 men); in the expanded cohort, 807 and 202 (54 of 272 women, 148 of 535 men). Every fold's LTJMM converged.
 
 \begin{table}[!htbp]
 \centering\small
@@ -149,7 +149,7 @@ Baseline + year-1 AUC & 0.735 / 0.743 & $-0.008$ [$-0.083$, $+0.061$] & \textbf{
 \end{tabularx}
 \end{table}
 
-\paragraph{Secondary: stability and full-cohort prediction.} These measures use the subtypes fitted on the whole cohort, so the prediction AUCs measure how well the subtype can be recovered from early visits (a reproduction metric), not prognosis. \textbf{Stability is equal for women and men} in both cohorts and under both kinds of rerun; under resampling, women are even slightly more stable (\Cref{tab:sex}). \textbf{Prediction from early visits looked worse for women in the Hähnel cohort but not in the expanded one.} In the Hähnel cohort the subtype of women was predicted less well in all eight model, feature and fit comparisons, by 0.13--0.15 AUC in the main result, but both intervals cross the $-0.10$ margin (inconclusive). With 2.6 times as many women, the year-1 gap is $-0.008$ with an interval inside the margin, so year-1 prediction is \emph{equal}; the baseline gap shrinks to $-0.049$, with an interval that still just crosses the margin (\Cref{fig:gaps}). The large gap in the Hähnel cohort was therefore mostly small-sample noise: in the larger cohort women's AUCs rose and men's fell.
+\paragraph{Secondary: stability and full-cohort prediction.} These use the subtypes fitted on the whole cohort, so the AUCs measure how well the subtype is recovered from early visits, not prognosis. \textbf{Stability is equal for women and men} in both cohorts and under both kinds of rerun; under resampling, women are even slightly more stable (\Cref{tab:sex}). \textbf{Prediction from early visits looked worse for women in the Hähnel cohort but not in the expanded one.} In the Hähnel cohort the subtype of women was predicted less well in all eight model, feature and fit comparisons, by 0.13--0.15 AUC in the main result, but both intervals cross the $-0.10$ margin (inconclusive). With 2.6 times as many women, the year-1 gap is $-0.008$ with an interval inside the margin, so year-1 prediction is \emph{equal}; the baseline gap shrinks to $-0.049$, with an interval that still just crosses the margin (\Cref{fig:gaps}). The large gap in the Hähnel cohort was therefore mostly small-sample noise: in the larger cohort women's AUCs rose and men's fell.
 
 \begin{figure}[!htbp]
 \centering
@@ -158,7 +158,7 @@ Baseline + year-1 AUC & 0.735 / 0.743 & $-0.008$ [$-0.083$, $+0.061$] & \textbf{
 \label{fig:gaps}
 \end{figure}
 
-\paragraph{Checks on the expanded cohort.} Newer patients have much shorter follow-up, so we checked that the subtypes do not simply sort patients by how long they were followed. The fast share is flat across follow-up length (30.4\,\%, 28.6\,\%, 32.6\,\% and 29.4\,\% for under 2, 2--4, 4--6 and over 6 years). Legacy patients are more often fast than newer ones (35.6 vs.\ 26.3\,\%), which follow-up does not explain and which we read as a cohort difference. The sex pattern is the same in both parts (legacy: women 29.6 vs.\ men 38.6\,\% fast; newer: 21.5 vs.\ 28.8\,\%), and 92.0\,\% of the legacy patients keep the subtype they had in the Hähnel-cohort fit (adjusted Rand index 0.71).
+\paragraph{Checks on the expanded cohort.} Newer patients have much shorter follow-up, so we checked that the subtypes do not simply sort patients by how long they were followed. The fast share is flat across follow-up length (30.4\,\%, 28.6\,\%, 32.6\,\% and 29.4\,\% for under 2, 2--4, 4--6 and over 6 years). Legacy patients are more often fast than newer ones (35.6 vs.\ 26.3\,\%), which follow-up does not explain. The sex pattern is the same in both parts (legacy: women 29.6 vs.\ men 38.6\,\% fast; newer: 21.5 vs.\ 28.8\,\%), and 92.0\,\% of the legacy patients keep the subtype they had in the Hähnel-cohort fit (adjusted Rand index 0.71).
 
 \subsection{RQ3: biomarkers by subtype and sex}
 
