@@ -150,5 +150,10 @@ The LTJMM Stan model comes from the `ltjmm` R package. VaDER is from de Jong et 
 
 ## Team
 
-Vikram Mani, Meilin Scott and Maitreyee Karne (Carnegie Mellon University). Who did what is in the Team Member
-Contributions section of the [final report](docs/report/final/).
+Carnegie Mellon University.
+
+- **Vikram Mani**: led the coding, including the data pipeline, the LTJMM and VaDER runs and most of the analysis code.
+- **Meilin Scott**: designed the poster and drafted the report.
+- **Maitreyee Karne**: ran the follow-up analyses, wrote the final report and maintained the repository.
+
+More detail is in the Team Member Contributions section of the [final report](docs/report/final/).
